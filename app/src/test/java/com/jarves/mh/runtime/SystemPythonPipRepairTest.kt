@@ -67,8 +67,8 @@ class SystemPythonPipRepairTest {
         File(dist, "easy_install.py").writeText("legacy")
         File(dist, "__pycache__/old.pyc").apply { parentFile?.mkdirs(); writeText("legacy") }
         File(dist, "packaging-26.0.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
-        File(dist, "pip-25.1.1.dist-info/METADATA").writeText("base")
-        File(dist, "wheel-0.46.3.dist-info/METADATA").writeText("base")
+        File(dist, "pip-25.1.1.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
+        File(dist, "wheel-0.46.3.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
         File(dist, "keep.txt").writeText("keep")
 
         assertTrue(restoreSystemPythonPipFrom(root))

@@ -272,7 +272,9 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
                 _state.update { it.copy(message = msg(R.string.qpy_error_process, relativePath)) }
                 return@launch
             }
-            val started = startQPythonScriptSession(installer, app, hostLayout, hostFile)
+            val started = withContext(Dispatchers.Main) {
+                startQPythonScriptSession(installer, app, hostLayout, hostFile)
+            }
             if (started) {
                 _state.update { it.copy(tab = QPythonTab.CONSOLE, message = null) }
             } else {
