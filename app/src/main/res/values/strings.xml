@@ -1284,6 +1284,9 @@
     <string name="qpy_scripts_run">Run</string>
     <string name="qpy_scripts_close">Close</string>
     <string name="qpy_scripts_dirty">Unsaved</string>
+    <string name="qpy_scripts_chunk_prev">Previous</string>
+    <string name="qpy_scripts_chunk_next">Next</string>
+    <string name="qpy_scripts_chunk_status">Part %1$d of %2$d</string>
     <string name="qpy_scripts_empty">No scripts in this folder.</string>
     <string name="qpy_pkg_versions">Python %1$s · pip %2$s</string>
     <string name="qpy_pkg_refresh">Refresh</string>

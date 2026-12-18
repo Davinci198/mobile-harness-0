@@ -22,7 +22,7 @@ object QPythonPaths {
     const val SCRIPTS_DIR_NAME = "scripts3"
     const val PROJECTS_DIR_NAME = "projects3"
     const val MAX_SCRIPT_BYTES = 1_048_576
-    const val MAX_EDITOR_CHARS = 100_000
+    const val MAX_EDITOR_CHARS = 16_000
     const val MAX_EDITOR_LINE_CHARS = 4_000
 
     fun hostLayout(externalStorageRoot: File): QPythonHostLayout =
@@ -99,13 +99,58 @@ object QPythonPaths {
 
     /**
      * Keeps the Compose editor responsive: a single 46-200 KB minified line
-     * makes Android's line breaker spin the main thread into an ANR. Larger or
-     * very wide files stay runnable from the list menu but are not loaded into
-     * the in-app editor.
+     * makes Android's line breaker spin the main thread into an ANR. Each
+     * editor chunk stays within these limits; larger scripts are split into
+     * chunks by [splitEditorChunks] and joined back on save/run.
      */
     fun isEditableScriptText(text: String): Boolean {
         if (text.length > MAX_EDITOR_CHARS) return false
         return text.lineSequence().none { it.length > MAX_EDITOR_LINE_CHARS }
+    }
+
+    /**
+     * Splits scripts into editor-sized chunks without changing the bytes:
+     * concatenating the result always reproduces [text] exactly. Very long
+     * lines are split at fixed character boundaries.
+     */
+    fun splitEditorChunks(text: String): List<String> {
+        if (text.isEmpty()) return listOf("")
+        if (isEditableScriptText(text)) return listOf(text)
+
+        val chunks = mutableListOf<String>()
+        val current = StringBuilder()
+        fun flush() {
+            if (current.isNotEmpty()) {
+                chunks.add(current.toString())
+                current.clear()
+            }
+        }
+
+        var pos = 0
+        while (pos < text.length) {
+            val newline = text.indexOf('\n', pos)
+            val end = if (newline < 0) text.length else newline + 1
+            var lineEnd = end
+            if (lineEnd > pos && text[lineEnd - 1] == '\n') lineEnd--
+            if (lineEnd > pos && text[lineEnd - 1] == '\r') lineEnd--
+            val lineLen = lineEnd - pos
+            if (lineLen > MAX_EDITOR_LINE_CHARS) {
+                flush()
+                var offset = pos
+                while (offset < end) {
+                    val pieceEnd = minOf(offset + MAX_EDITOR_LINE_CHARS, end)
+                    chunks.add(text.substring(offset, pieceEnd))
+                    offset = pieceEnd
+                }
+            } else {
+                val lineText = text.substring(pos, end)
+                if (current.length + lineText.length > MAX_EDITOR_CHARS) flush()
+                current.append(lineText)
+            }
+            pos = end
+        }
+        flush()
+        return chunks.ifEmpty { listOf("") }
     }
 
     fun normalizeScriptName(input: String): String? {

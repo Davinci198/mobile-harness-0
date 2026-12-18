@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +96,37 @@ internal fun QPythonScriptsTab(
                 }
                 TextButton(onClick = { vm.runScript(openPath) }) {
                     Text(stringResource(R.string.qpy_scripts_run))
+                }
+            }
+            if (state.editorChunks.size > 1) {
+                val chunkIndex = state.editorChunkIndex.coerceIn(0, state.editorChunks.lastIndex)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { vm.showEditorChunk(chunkIndex - 1) },
+                        enabled = chunkIndex > 0,
+                    ) {
+                        Text(stringResource(R.string.qpy_scripts_chunk_prev))
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.qpy_scripts_chunk_status,
+                            chunkIndex + 1,
+                            state.editorChunks.size,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = { vm.showEditorChunk(chunkIndex + 1) },
+                        enabled = chunkIndex < state.editorChunks.lastIndex,
+                    ) {
+                        Text(stringResource(R.string.qpy_scripts_chunk_next))
+                    }
                 }
             }
             BasicTextField(

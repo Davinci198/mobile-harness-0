@@ -41,6 +41,8 @@ data class QPythonUiState(
     val entries: List<QPythonScriptEntry> = emptyList(),
     val openScriptPath: String? = null,
     val editorText: String = "",
+    val editorChunks: List<String> = emptyList(),
+    val editorChunkIndex: Int = 0,
     val editorDirty: Boolean = false,
     val pythonVersion: String? = null,
     val pipVersion: String? = null,
@@ -143,16 +145,15 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
             }
             store.read(relativePath).fold(
                 onSuccess = { text ->
-                    if (!QPythonPaths.isEditableScriptText(text)) {
-                        _state.update { it.copy(message = msg(R.string.qpy_error_script_size)) }
-                    } else {
-                        _state.update {
-                            it.copy(
-                                openScriptPath = relativePath,
-                                editorText = text,
-                                editorDirty = false,
-                            )
-                        }
+                    val chunks = QPythonPaths.splitEditorChunks(text)
+                    _state.update {
+                        it.copy(
+                            openScriptPath = relativePath,
+                            editorText = chunks.first(),
+                            editorChunks = chunks,
+                            editorChunkIndex = 0,
+                            editorDirty = false,
+                        )
                     }
                 },
                 onFailure = { error ->
@@ -169,22 +170,58 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
             _state.update { it.copy(message = msg(R.string.qpy_error_script_size)) }
             return
         }
-        _state.update { it.copy(editorText = text, editorDirty = true) }
+        _state.update { current ->
+            if (current.openScriptPath == null) return@update current
+            val chunks = if (current.editorChunks.isEmpty()) {
+                listOf(text)
+            } else {
+                current.editorChunks.toMutableList().also { list ->
+                    val index = current.editorChunkIndex.coerceIn(0, list.lastIndex)
+                    list[index] = text
+                }
+            }
+            current.copy(editorText = text, editorChunks = chunks, editorDirty = true)
+        }
+    }
+
+    fun showEditorChunk(index: Int) {
+        _state.update { current ->
+            if (current.editorChunks.isEmpty()) return@update current
+            val target = index.coerceIn(0, current.editorChunks.lastIndex)
+            current.copy(
+                editorChunkIndex = target,
+                editorText = current.editorChunks[target],
+            )
+        }
     }
 
     fun closeEditor() {
         _state.update {
-            it.copy(openScriptPath = null, editorText = "", editorDirty = false)
+            it.copy(
+                openScriptPath = null,
+                editorText = "",
+                editorChunks = emptyList(),
+                editorChunkIndex = 0,
+                editorDirty = false,
+            )
         }
     }
 
     fun saveScript() {
         val snapshot = _state.value
         val path = snapshot.openScriptPath ?: return
+        val content = editorContent(snapshot)
         viewModelScope.launch(Dispatchers.IO) {
-            saveScriptInternal(path, snapshot.editorText)
+            saveScriptInternal(path, content)
         }
     }
+
+    private fun editorContent(state: QPythonUiState): String =
+        if (state.editorChunks.isEmpty()) {
+            state.editorText
+        } else {
+            state.editorChunks.joinToString("")
+        }
 
     private fun saveScriptInternal(path: String, text: String): Boolean =
         store.write(path, text).fold(
@@ -207,6 +244,8 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
                         it.copy(
                             openScriptPath = relativePath,
                             editorText = "",
+                            editorChunks = listOf(""),
+                            editorChunkIndex = 0,
                             editorDirty = false,
                             message = null,
                         )
@@ -226,7 +265,13 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
                 onSuccess = {
                     _state.update { current ->
                         if (current.openScriptPath == relativePath) {
-                            current.copy(openScriptPath = null, editorText = "", editorDirty = false)
+                            current.copy(
+                                openScriptPath = null,
+                                editorText = "",
+                                editorChunks = emptyList(),
+                                editorChunkIndex = 0,
+                                editorDirty = false,
+                            )
                         } else {
                             current
                         }
@@ -265,7 +310,7 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val snapshot = _state.value
             if (snapshot.openScriptPath == relativePath && snapshot.editorDirty) {
-                if (!saveScriptInternal(relativePath, snapshot.editorText)) return@launch
+                if (!saveScriptInternal(relativePath, editorContent(snapshot))) return@launch
             }
             val hostFile = QPythonPaths.hostFile(hostLayout.root, relativePath)
             if (hostFile == null || !hostFile.isFile || !relativePath.endsWith(".py")) {

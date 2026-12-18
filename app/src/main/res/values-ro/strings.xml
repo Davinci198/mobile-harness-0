@@ -1284,6 +1284,9 @@
     <string name="qpy_scripts_run">Rulează</string>
     <string name="qpy_scripts_close">Închide</string>
     <string name="qpy_scripts_dirty">Nesalvat</string>
+    <string name="qpy_scripts_chunk_prev">Înapoi</string>
+    <string name="qpy_scripts_chunk_next">Înainte</string>
+    <string name="qpy_scripts_chunk_status">Partea %1$d din %2$d</string>
     <string name="qpy_scripts_empty">Niciun script în acest dosar.</string>
     <string name="qpy_pkg_versions">Python %1$s · pip %2$s</string>
     <string name="qpy_pkg_refresh">Reîmprospătează</string>

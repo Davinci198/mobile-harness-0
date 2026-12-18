@@ -121,6 +121,20 @@ class QPythonPathsTest {
     }
 
     @Test
+    fun `split editor chunks keeps every chunk editable and text identical`() {
+        val longLine = "x".repeat(QPythonPaths.MAX_EDITOR_LINE_CHARS * 2 + 123) + "\r\nprint('ok')\r\n"
+        val large = "a = 1\n".repeat(5_000)
+        listOf(longLine, large, "short\n", "", "x".repeat(QPythonPaths.MAX_EDITOR_LINE_CHARS + 1)).forEach { text ->
+            val chunks = QPythonPaths.splitEditorChunks(text)
+            assertEquals(text, chunks.joinToString(""))
+            assertTrue(chunks.all { QPythonPaths.isEditableScriptText(it) })
+        }
+        assertEquals(listOf("short\n"), QPythonPaths.splitEditorChunks("short\n"))
+        assertTrue(QPythonPaths.splitEditorChunks(longLine).size > 1)
+        assertTrue(QPythonPaths.splitEditorChunks(large).size > 1)
+    }
+
+    @Test
     fun `guest script cwd and commands`() {
         assertEquals("/qpython/scripts3", QPythonPaths.guestScriptCwd("/qpython/scripts3/x.py"))
         assertEquals("/qpython", QPythonPaths.guestScriptCwd("/qpython/x.py"))
