@@ -1237,4 +1237,17 @@
     <string name="drawer_update_available">Versiunea %1$s este disponibilă.</string>
     <string name="drawer_install_update">Instalează actualizarea</string>
     <string name="drawer_update_installing">Se instalează actualizarea…</string>
+    <string name="qpy_error_storage">Accesul la toate fișierele este necesar pentru a citi /sdcard/qpython.</string>
+    <string name="qpy_error_runtime">Python nu este instalat. Instalează-l din Setări → Stackuri de dezvoltare.</string>
+    <string name="qpy_error_read">Nu am putut citi fișierul: %1$s</string>
+    <string name="qpy_error_write">Nu am putut scrie fișierul: %1$s</string>
+    <string name="qpy_error_script_name">Nume de script invalid sau duplicat.</string>
+    <string name="qpy_error_script_size">Scriptul e prea mare pentru a fi deschis în editor.</string>
+    <string name="qpy_script_saved">Script salvat.</string>
+    <string name="qpy_error_versions">Nu am putut citi versiunile Python/pip.</string>
+    <string name="qpy_error_packages">Nu am putut încărca pachetele instalate.</string>
+    <string name="qpy_error_requirement">Cerință de pachet invalidă.</string>
+    <string name="qpy_error_uninstall_system">Doar pachetele instalate de utilizator pot fi dezinstalate.</string>
+    <string name="qpy_error_process">Comanda a eșuat: %1$s</string>
+    <string name="qpy_pip_done">Comanda pip s-a încheiat.</string>
 </resources>
