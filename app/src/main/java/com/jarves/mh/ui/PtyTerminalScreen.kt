@@ -105,6 +105,7 @@ fun PtyTerminalScreen(
     projectId: String? = null,
     modifier: Modifier = Modifier,
     quickCommands: List<String> = listOf("uname -a", "ls -la", "pwd", "mtop --adb"),
+    specProvider: PtySessionSpecProvider? = null,
 ) {
     val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
@@ -116,16 +117,31 @@ fun PtyTerminalScreen(
     var verticalKeys by rememberSaveable { mutableStateOf(false) }
     val setVerticalKeys: (Boolean) -> Unit = { verticalKeys = it }
 
+    fun existingTitles(): List<String> =
+        PtyTerminalRegistry.sessions(projectSlug).mapNotNull { it.title }
+
+    val createNewSession: () -> Unit = {
+        try {
+            if (specProvider != null) {
+                PtyTerminalRegistry.newSession(
+                    installer,
+                    context.applicationContext,
+                    specProvider.specForNewSession(existingTitles()),
+                )
+            } else {
+                PtyTerminalRegistry.newSession(installer, context, projectSlug, projectId)
+            }
+        } catch (e: Exception) {
+            error = e.message ?: e.toString()
+        }
+    }
+
     // Prima sesiune pentru acest proiect se creaza la deschiderea tabului.
     // Sesiunile traiesc in registry (obiect de top-level) -> la iesirea din tab
     // procesele (opencode/freebuff) raman deschise.
     LaunchedEffect(projectSlug, projectId) {
         if (PtyTerminalRegistry.sessions(projectSlug).isEmpty() && error == null) {
-            try {
-                PtyTerminalRegistry.newSession(installer, context, projectSlug, projectId)
-            } catch (e: Exception) {
-                error = e.message ?: e.toString()
-            }
+            createNewSession()
         }
     }
     val backend = PtyTerminalRegistry.active(projectSlug)
@@ -170,17 +186,19 @@ fun PtyTerminalScreen(
                 modifier = Modifier.padding(12.dp),
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(4.dp),
-        ) {
-            for (cmd in quickCommands) {
-                OutlinedButton(
-                    onClick = { backend?.write("$cmd\r") },
-                    modifier = Modifier.padding(end = 4.dp),
-                ) { Text(cmd, maxLines = 1) }
+        if (quickCommands.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(4.dp),
+            ) {
+                for (cmd in quickCommands) {
+                    OutlinedButton(
+                        onClick = { backend?.write("$cmd\r") },
+                        modifier = Modifier.padding(end = 4.dp),
+                    ) { Text(cmd, maxLines = 1) }
+                }
             }
         }
         // Tab-uri de sesiuni (ca in Termux): numar = sesiune, cea activa e
@@ -195,7 +213,7 @@ fun PtyTerminalScreen(
             for ((i, b) in backendSessions.withIndex()) {
                 val isActive = b === backend
                 SessionChip(
-                    label = "${i + 1}",
+                    label = b.title ?: "${i + 1}",
                     active = isActive,
                     onClick = { PtyTerminalRegistry.select(b) },
                     onLongClick = {
@@ -204,8 +222,7 @@ fun PtyTerminalScreen(
                 )
             }
             SessionChip(label = "+", active = false, onClick = {
-                runCatching { PtyTerminalRegistry.newSession(installer, context, projectSlug, projectId) }
-                    .onFailure { error = it.message ?: it.toString() }
+                createNewSession()
             }, onLongClick = {})
         }
         backend?.let { backend ->
@@ -254,7 +271,7 @@ fun PtyTerminalScreen(
                         state = viewState,
                         context = context,
                         onHorizontal = { setVerticalKeys(false) },
-                        onNewSession = { runCatching { PtyTerminalRegistry.newSession(installer, context, projectSlug, projectId) }.onFailure { error = it.message ?: it.toString() } },
+                        onNewSession = { createNewSession() },
                         sessions = backendSessions,
                         activeSession = backend,
                         onSelectSession = { PtyTerminalRegistry.select(it) },
@@ -269,7 +286,7 @@ fun PtyTerminalScreen(
                 state = viewState,
                 context = context,
                 onVertical = { setVerticalKeys(true) },
-                onNewSession = { runCatching { PtyTerminalRegistry.newSession(installer, context, projectSlug, projectId) }.onFailure { error = it.message ?: it.toString() } },
+                onNewSession = { createNewSession() },
                 sessions = backendSessions,
                 activeSession = backend,
                 onSelectSession = { PtyTerminalRegistry.select(it) },
@@ -316,12 +333,34 @@ private object PtyTerminalRegistry {
         context: android.content.Context,
         projectSlug: String,
         projectId: String?,
+    ): PtyTerminalBackend = newSession(
+        installer,
+        context,
+        defaultPtySessionSpec(projectSlug, projectId),
+    )
+
+    fun newSession(
+        installer: RuntimeInstaller,
+        context: android.content.Context,
+        spec: PtySessionSpec,
     ): PtyTerminalBackend {
-        val backend = PtyTerminalBackend(installer, context, projectSlug, projectId)
+        val backend = PtyTerminalBackend(installer, context, spec)
         backends.add(backend)
-        activeByProject[projectSlug] = backends.lastIndex
+        activeByProject[spec.slug] = backends.lastIndex
         KeepAliveTracker.acquire(PTY_SESSION_HOLD)
         return backend
+    }
+
+    fun restart(
+        installer: RuntimeInstaller,
+        context: android.content.Context,
+        backend: PtyTerminalBackend,
+    ) {
+        val idx = globalIndexOf(backend)
+        if (idx < 0) return
+        val spec = backend.spec
+        backend.close()
+        backends[idx] = PtyTerminalBackend(installer, context.applicationContext, spec)
     }
 
     fun select(backend: PtyTerminalBackend) {
@@ -342,6 +381,26 @@ private object PtyTerminalRegistry {
         }
         if (backends.isEmpty()) KeepAliveTracker.release(PTY_SESSION_HOLD)
     }
+}
+
+internal fun ptySessionTitles(slug: String): List<String> =
+    PtyTerminalRegistry.sessions(slug).mapNotNull { it.title }
+
+internal fun startPtySession(
+    installer: RuntimeInstaller,
+    context: Context,
+    spec: PtySessionSpec,
+): Boolean = runCatching {
+    PtyTerminalRegistry.newSession(installer, context.applicationContext, spec)
+}.isSuccess
+
+internal fun restartActivePtySession(
+    installer: RuntimeInstaller,
+    context: Context,
+    slug: String,
+) {
+    val active = PtyTerminalRegistry.active(slug) ?: return
+    runCatching { PtyTerminalRegistry.restart(installer, context.applicationContext, active) }
 }
 
 /** Stare partajata intre clientul TerminalView si randul de taste extra. */
@@ -425,8 +484,9 @@ private fun PtyExtraKeys(
                     })
                     for ((i, b) in sessions.withIndex()) {
                         val active = b === activeSession
+                        val label = b.title ?: "${i + 1}  ${b.projectSlug}"
                         DropdownMenuItem(
-                            text = { Text(if (active) "• ${i + 1}  ${b.projectSlug}" else "${i + 1}  ${b.projectSlug}") },
+                            text = { Text(if (active) "• $label" else label) },
                             onClick = {
                                 menuOpen = false
                                 onSelectSession(b)
@@ -538,8 +598,9 @@ private fun PtyVerticalExtraKeys(
                 })
                 for ((i, b) in sessions.withIndex()) {
                     val active = b === activeSession
+                    val label = b.title ?: "${i + 1}  ${b.projectSlug}"
                     DropdownMenuItem(
-                        text = { Text(if (active) "• ${i + 1}  ${b.projectSlug}" else "${i + 1}  ${b.projectSlug}") },
+                        text = { Text(if (active) "• $label" else label) },
                         onClick = {
                             menuOpen = false
                             onSelectSession(b)
@@ -608,9 +669,10 @@ private fun SessionChip(
 private class PtyTerminalBackend(
     installer: RuntimeInstaller,
     context: android.content.Context,
-    val projectSlug: String,
-    val projectId: String?,
+    val spec: PtySessionSpec,
 ) {
+    val projectSlug: String = spec.slug
+    val title: String? = spec.title
     val session: TerminalSession
     private val appContext = context.applicationContext
 
@@ -624,58 +686,29 @@ private class PtyTerminalBackend(
         // si rescrie profile.d (ANDROID_HOME etc.) pentru gradle/gradlew.
         installer.ensureMtop()
         installer.ensureSettingsAndHooks()
-        val guestWorkspacePath = "/workspace/$projectSlug"
+        val guestWorkspacePath = "/workspace/${spec.slug}"
         // Proiectele stau in workspaces/<projectId> (clone, chat, file-browser);
         // workspace/<slug> e doar fallback pentru terminalul global, fara proiect.
-        val workspace = projectId
+        val workspace = spec.projectId
             ?.let { File(appContext.filesDir, "workspaces/$it") }
             ?.apply { mkdirs() }
-            ?: File(appContext.filesDir, "workspace/$projectSlug").apply { mkdirs() }
-        File(installed.rootfs, guestWorkspacePath.removePrefix("/")).mkdirs()
-        val prootTemp = File(appContext.cacheDir, "proot-tmp").apply { mkdirs() }
-        val bridge = File(appContext.filesDir, "runtime-bridge").apply { mkdirs() }
-
-        val argv = buildList {
-            add(installed.proot.absolutePath)
-            add("--link2symlink")
-            add("-0")
-            add("-r")
-            add(installed.rootfs.absolutePath)
-            add("-b"); add("/dev")
-            add("-b"); add("/proc")
-            add("-b"); add("/sys")
-            for (hostPath in listOf("/system", "/apex", "/vendor", "/product")) {
-                if (File(hostPath).exists()) {
-                    File(installed.rootfs, hostPath.removePrefix("/")).mkdirs()
-                    add("-b"); add(hostPath)
-                }
-            }
-            add("-b"); add("${workspace.absolutePath}:$guestWorkspacePath")
-            add("-b"); add("${bridge.absolutePath}:/pocket-bridge")
-            add("-w"); add(guestWorkspacePath)
-            add("/bin/bash"); add("--login")
-        }
-        val env = arrayOf(
-            "HOME=/root",
-            "ANDROID_HOME=/root/android-sdk",
-            "ANDROID_SDK_ROOT=/root/android-sdk",
-            "GRADLE_HOME=/opt/gradle/gradle-8.14.3",
-            "GRADLE_USER_HOME=/root/.gradle",
-            "ORG_GRADLE_PROJECT_android.aapt2FromMavenOverride=/root/android-sdk/build-tools/35.0.0/aapt2",
-            "PATH=/opt/gradle/gradle-8.14.3/bin:/root/android-sdk/build-tools/35.0.0:/root/android-sdk/cmdline-tools/latest/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "LANG=C.UTF-8",
-            "TERM=xterm-256color",
-            "LD_LIBRARY_PATH=${appContext.applicationInfo.nativeLibraryDir}",
-            "PROOT_NO_SECCOMP=1",
-            "PROOT_TMP_DIR=${prootTemp.absolutePath}",
-            "PROOT_LOADER=${File(appContext.applicationInfo.nativeLibraryDir, "libprootloader.so").absolutePath}",
-            "GLIBC_TUNABLES=glibc.pthread.rseq=0",
+            ?: File(appContext.filesDir, "workspace/${spec.slug}").apply { mkdirs() }
+        val launch = installer.buildProotLaunch(
+            proot = installed.proot,
+            rootfs = installed.rootfs,
+            workspace = workspace,
+            guestCommand = spec.guestCommand,
+            guestWorkspacePath = guestWorkspacePath,
+            guestCwd = spec.guestCwd,
+            extraBinds = spec.extraBinds,
+            environment = spec.extraEnv,
+            prependPath = spec.prependPath,
         )
         session = TerminalSession(
             installed.proot.absolutePath,
             appContext.filesDir.absolutePath,
-            argv.toTypedArray(),
-            env,
+            launch.argv.toTypedArray(),
+            launch.environment.map { "${it.key}=${it.value}" }.toTypedArray(),
             500,
             PtySessionClient(appContext).also { client ->
                 client.onScreenUpdate = { onScreenUpdate() }
