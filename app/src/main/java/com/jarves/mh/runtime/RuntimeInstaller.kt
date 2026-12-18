@@ -2157,6 +2157,79 @@ class RuntimeInstaller(private val context: Context) {
         return installed
     }
 
+    internal fun buildProotLaunch(
+        proot: File,
+        rootfs: File,
+        workspace: File,
+        guestCommand: List<String>,
+        guestWorkspacePath: String = "/workspace",
+        guestCwd: String = guestWorkspacePath,
+        extraBinds: List<Pair<String, String>> = emptyList(),
+        environment: Map<String, String> = emptyMap(),
+        prependPath: List<String> = emptyList(),
+        emulateHardLinks: Boolean = true,
+    ): ProotLaunch {
+        require(
+            guestWorkspacePath == "/workspace" ||
+                Regex("^/workspace/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$").matches(guestWorkspacePath),
+        ) { "Invalid project workspace path" }
+        require(guestCwd.startsWith("/") && guestCwd.split('/').none { it == ".." }) {
+            "Invalid guest working directory"
+        }
+        extraBinds.forEach { (_, guestPath) ->
+            require(guestPath.startsWith("/") && guestPath.split('/').none { it == ".." }) {
+                "Invalid bind target: $guestPath"
+            }
+        }
+        workspace.mkdirs()
+        File(rootfs, guestWorkspacePath.removePrefix("/")).mkdirs()
+        extraBinds.forEach { (_, guestPath) ->
+            File(rootfs, guestPath.removePrefix("/")).mkdirs()
+        }
+        File(rootfs, guestCwd.removePrefix("/")).mkdirs()
+        val bridge = File(context.filesDir, "runtime-bridge").apply { mkdirs() }
+        val argv = buildProotArgv(
+            prootPath = proot.absolutePath,
+            rootfs = rootfs,
+            workspace = workspace,
+            bridgeDir = bridge,
+            guestWorkspacePath = guestWorkspacePath,
+            guestCwd = guestCwd,
+            guestCommand = guestCommand,
+            extraBinds = extraBinds,
+            emulateHardLinks = emulateHardLinks,
+        )
+        val prootTemp = File(context.cacheDir, "proot-tmp").apply { mkdirs() }
+        val androidReady =
+            File(rootfs, "root/.pocket-android-tools-version").readTextOrNull() == ANDROID_TOOLS_VERSION
+        val basePath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        val baseEnv = buildMap {
+            put("HOME", "/root")
+            if (androidReady) {
+                put("ANDROID_HOME", "/root/android-sdk")
+                put("ANDROID_SDK_ROOT", "/root/android-sdk")
+                put("GRADLE_HOME", "/opt/gradle/gradle-8.14.3")
+                put("GRADLE_USER_HOME", "/root/.gradle")
+                put("ORG_GRADLE_PROJECT_android.aapt2FromMavenOverride", "/root/android-sdk/build-tools/35.0.0/aapt2")
+                put("PATH", "/opt/gradle/gradle-8.14.3/bin:/root/android-sdk/build-tools/35.0.0:/root/android-sdk/cmdline-tools/latest/bin:$basePath")
+            } else {
+                put("PATH", basePath)
+            }
+            put("LANG", "C.UTF-8")
+            put("TERM", "xterm-256color")
+            put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
+            put("PROOT_NO_SECCOMP", "1")
+            put("PROOT_TMP_DIR", prootTemp.absolutePath)
+            put("PROOT_LOADER", File(context.applicationInfo.nativeLibraryDir, "libprootloader.so").absolutePath)
+            // Also protects any glibc helper Claude starts later.
+            put("GLIBC_TUNABLES", "glibc.pthread.rseq=0")
+        }
+        return ProotLaunch(
+            argv = argv,
+            environment = mergeProotEnvironment(baseEnv, environment, prependPath),
+        )
+    }
+
     fun process(
         proot: File,
         rootfs: File,
@@ -2170,76 +2243,35 @@ class RuntimeInstaller(private val context: Context) {
         ptyRows: Int = 40,
         ptyColumns: Int = 120,
         rawInput: Boolean = false,
+        guestCwd: String = guestWorkspacePath,
+        extraBinds: List<Pair<String, String>> = emptyList(),
+        prependPath: List<String> = emptyList(),
     ): Process {
         check(ensureRootfsCompatibilityLinks()) { "Core runtime has an invalid Linux filesystem layout" }
         require(
             guestWorkspacePath == "/workspace" ||
                 Regex("^/workspace/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$").matches(guestWorkspacePath),
         ) { "Invalid project workspace path" }
-        workspace.mkdirs()
-        File(rootfs, guestWorkspacePath.removePrefix("/")).mkdirs()
         // Self-heal devices whose Android tools were installed by an older app
         // version before the global AAPT2 override was persisted.
         writeAndroidGradleConfiguration(rootfs)
         ensureMtop()
         ensureWorkspaceTrust(guestWorkspacePath)
-        val bridge = File(context.filesDir, "runtime-bridge").apply { mkdirs() }
-        val args = buildList {
-            add(proot.absolutePath)
-            if (emulateHardLinks) add("--link2symlink")
-            add("-0")
-            add("-r")
-            add(rootfs.absolutePath)
-            add("-b")
-            add("/dev")
-            add("-b")
-            add("/proc")
-            add("-b")
-            add("/sys")
-            // ARM64 Android build tools (notably aapt2) use Bionic's
-            // /system/bin/linker64 and, on newer releases, APEX libraries.
-            listOf("/system", "/apex", "/vendor", "/product").forEach { hostPath ->
-                if (File(hostPath).exists()) {
-                    File(rootfs, hostPath.removePrefix("/")).mkdirs()
-                    add("-b")
-                    add(hostPath)
-                }
-            }
-            add("-b")
-            add("${workspace.absolutePath}:$guestWorkspacePath")
-            add("-b")
-            add("${bridge.absolutePath}:/pocket-bridge")
-            add("-w")
-            add(guestWorkspacePath)
-            addAll(guestCommand)
-        }
-        val prootTemp = File(context.cacheDir, "proot-tmp").apply { mkdirs() }
+        val launch = buildProotLaunch(
+            proot = proot,
+            rootfs = rootfs,
+            workspace = workspace,
+            guestCommand = guestCommand,
+            guestWorkspacePath = guestWorkspacePath,
+            guestCwd = guestCwd,
+            extraBinds = extraBinds,
+            environment = environment,
+            prependPath = prependPath,
+            emulateHardLinks = emulateHardLinks,
+        )
         return NativeSpawnProcess.start(
-            argv = args,
-            environment = buildMap {
-                put("HOME", "/root")
-                val androidReady = File(rootfs, "root/.pocket-android-tools-version").readTextOrNull() == ANDROID_TOOLS_VERSION
-                val basePath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-                if (androidReady) {
-                    put("ANDROID_HOME", "/root/android-sdk")
-                    put("ANDROID_SDK_ROOT", "/root/android-sdk")
-                    put("GRADLE_HOME", "/opt/gradle/gradle-8.14.3")
-                    put("GRADLE_USER_HOME", "/root/.gradle")
-                    put("ORG_GRADLE_PROJECT_android.aapt2FromMavenOverride", "/root/android-sdk/build-tools/35.0.0/aapt2")
-                    put("PATH", "/opt/gradle/gradle-8.14.3/bin:/root/android-sdk/build-tools/35.0.0:/root/android-sdk/cmdline-tools/latest/bin:$basePath")
-                } else {
-                    put("PATH", basePath)
-                }
-                put("LANG", "C.UTF-8")
-                put("TERM", "xterm-256color")
-                put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
-                put("PROOT_NO_SECCOMP", "1")
-                put("PROOT_TMP_DIR", prootTemp.absolutePath)
-                put("PROOT_LOADER", File(context.applicationInfo.nativeLibraryDir, "libprootloader.so").absolutePath)
-                // Also protects any glibc helper Claude starts later.
-                put("GLIBC_TUNABLES", "glibc.pthread.rseq=0")
-                putAll(environment)
-            },
+            argv = launch.argv,
+            environment = launch.environment,
             cwd = context.filesDir.absolutePath,
             outputFile = outputFile,
             pseudoTerminal = pseudoTerminal,
