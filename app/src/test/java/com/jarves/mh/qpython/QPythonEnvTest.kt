@@ -21,4 +21,13 @@ class QPythonEnvTest {
     fun `pathPrefix prepends user bin`() {
         assertEquals(listOf("/root/.local/bin"), QPythonEnv.pathPrefix())
     }
+
+    @Test
+    fun `listEnvAdditions disables PIP_USER while keeping other user-site settings`() {
+        val env = QPythonEnv.listEnvAdditions()
+        assertEquals("0", env["PIP_USER"])
+        assertEquals("1", env["PIP_BREAK_SYSTEM_PACKAGES"])
+        assertEquals("1", env["PYTHONUNBUFFERED"])
+        assertEquals("/root/.local", env["PYTHONUSERBASE"])
+    }
 }

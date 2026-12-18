@@ -12,4 +12,11 @@ object QPythonEnv {
     )
 
     fun pathPrefix(): List<String> = listOf(USER_BIN)
+
+    /**
+     * `PIP_USER=1` is parsed as `pip --user` for every subcommand, which makes
+     * `pip list` list only user-site packages. All-package queries must
+     * explicitly disable it or system packages disappear from the list.
+     */
+    fun listEnvAdditions(): Map<String, String> = envAdditions() + ("PIP_USER" to "0")
 }

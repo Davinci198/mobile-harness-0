@@ -380,7 +380,10 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun refreshPackagesInternal() {
         _state.update { it.copy(packagesLoading = true) }
         try {
-            val all = runGuest(QPythonPip.listAllCommand())
+            val all = runGuest(
+                QPythonPip.listAllCommand(),
+                environment = QPythonEnv.listEnvAdditions(),
+            )
             val user = runGuest(QPythonPip.listUserCommand())
             check(all.exitCode == 0 && user.exitCode == 0) { "pip list failed" }
             val allPackages = QPythonPip.parsePackageList(all.output.trim()).getOrThrow()
@@ -397,6 +400,7 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun runGuest(
         command: List<String>,
         outputHeader: String? = null,
+        environment: Map<String, String> = QPythonEnv.envAdditions(),
     ): QPythonExecResult = withContext(Dispatchers.IO) {
         val installed = installer.installedRuntime()
         val workspace = File(app.filesDir, "workspace/qpython").apply { mkdirs() }
@@ -404,7 +408,7 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
             proot = installed.proot,
             rootfs = installed.rootfs,
             workspace = workspace,
-            environment = QPythonEnv.envAdditions(),
+            environment = environment,
             guestCommand = command,
             guestCwd = QPythonPaths.GUEST_SCRIPTS_DIR,
             extraBinds = QPythonPaths.bindMounts(hostLayout),
