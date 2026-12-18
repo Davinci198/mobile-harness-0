@@ -257,7 +257,7 @@ private fun QPythonTabs(vm: QPythonViewModel, qstate: QPythonUiState) {
             when (qstate.tab) {
                 QPythonTab.CONSOLE -> QPythonConsoleTab(vm, qstate)
                 QPythonTab.SCRIPTS -> QPythonScriptsTab(vm, qstate, Modifier.fillMaxSize())
-                QPythonTab.PACKAGES -> Box(Modifier.fillMaxSize())
+                QPythonTab.PACKAGES -> QPythonPackagesTab(vm, qstate, Modifier.fillMaxSize())
             }
         }
     }

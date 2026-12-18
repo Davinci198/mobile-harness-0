@@ -1282,4 +1282,19 @@
     <string name="qpy_scripts_close">Close</string>
     <string name="qpy_scripts_dirty">Unsaved</string>
     <string name="qpy_scripts_empty">No scripts in this folder.</string>
+    <string name="qpy_pkg_versions">Python %1$s · pip %2$s</string>
+    <string name="qpy_pkg_refresh">Refresh</string>
+    <string name="qpy_pkg_install_label">Package or requirement (e.g. requests)</string>
+    <string name="qpy_pkg_install_button">Install</string>
+    <string name="qpy_pkg_upgrade_pip">Upgrade pip</string>
+    <string name="qpy_pkg_output_title">pip output</string>
+    <string name="qpy_pkg_exit">Exit code: %1$d</string>
+    <string name="qpy_pkg_installed_title">Installed packages (%1$d)</string>
+    <string name="qpy_pkg_system_badge">System</string>
+    <string name="qpy_pkg_uninstall">Uninstall</string>
+    <string name="qpy_pkg_uninstall_title">Uninstall package</string>
+    <string name="qpy_pkg_uninstall_confirm">Remove %1$s from /root/.local?</string>
+    <string name="qpy_pkg_cancel">Cancel</string>
+    <string name="qpy_pkg_empty">No packages found.</string>
+    <string name="qpy_pkg_loading">Loading packages…</string>
 </resources>

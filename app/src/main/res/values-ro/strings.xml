@@ -1282,4 +1282,19 @@
     <string name="qpy_scripts_close">Închide</string>
     <string name="qpy_scripts_dirty">Nesalvat</string>
     <string name="qpy_scripts_empty">Niciun script în acest dosar.</string>
+    <string name="qpy_pkg_versions">Python %1$s · pip %2$s</string>
+    <string name="qpy_pkg_refresh">Reîmprospătează</string>
+    <string name="qpy_pkg_install_label">Pachet sau cerință (ex. requests)</string>
+    <string name="qpy_pkg_install_button">Instalează</string>
+    <string name="qpy_pkg_upgrade_pip">Actualizează pip</string>
+    <string name="qpy_pkg_output_title">Ieșire pip</string>
+    <string name="qpy_pkg_exit">Cod ieșire: %1$d</string>
+    <string name="qpy_pkg_installed_title">Pachete instalate (%1$d)</string>
+    <string name="qpy_pkg_system_badge">Sistem</string>
+    <string name="qpy_pkg_uninstall">Dezinstalează</string>
+    <string name="qpy_pkg_uninstall_title">Dezinstalează pachetul</string>
+    <string name="qpy_pkg_uninstall_confirm">Elimini %1$s din /root/.local?</string>
+    <string name="qpy_pkg_cancel">Anulează</string>
+    <string name="qpy_pkg_empty">Niciun pachet găsit.</string>
+    <string name="qpy_pkg_loading">Se încarcă pachetele…</string>
 </resources>
