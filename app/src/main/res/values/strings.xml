@@ -1250,4 +1250,18 @@
     <string name="qpy_error_uninstall_system">Only user-installed packages can be removed.</string>
     <string name="qpy_error_process">Command failed: %1$s</string>
     <string name="qpy_pip_done">pip command finished.</string>
+    <string name="qpy_title">Python</string>
+    <string name="qpy_tab_console">Console</string>
+    <string name="qpy_tab_scripts">Scripts</string>
+    <string name="qpy_tab_packages">Packages</string>
+    <string name="qpy_install_title">Set up Python</string>
+    <string name="qpy_install_desc">Python runs inside the existing arm64 Ubuntu environment using the shared runtime. Install the Python stack to use the console, run scripts, and manage packages.</string>
+    <string name="qpy_install_size">Download size: about 55 MB (python3, pip, venv, and build tools).</string>
+    <string name="qpy_install_button">Install Python</string>
+    <string name="qpy_install_progress">Installing Python…</string>
+    <string name="qpy_install_retry">Retry installation</string>
+    <string name="qpy_storage_title">Allow access to scripts</string>
+    <string name="qpy_storage_desc">Python needs All files access to read and save scripts in /sdcard/qpython/scripts3 and /sdcard/qpython/projects3.</string>
+    <string name="qpy_storage_button">Open storage access settings</string>
+    <string name="qpy_console_restart">Restart</string>
 </resources>

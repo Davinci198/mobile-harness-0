@@ -275,6 +275,7 @@ import com.jarves.mh.runtime.AndroidBuildIssue
 import com.jarves.mh.runtime.AndroidLogLevel
 import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketGreen
+import com.jarves.mh.ui.qpython.QPythonScreen
 import com.jarves.mh.ui.theme.PocketAccent
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ClearAll
@@ -324,7 +325,7 @@ private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVec
  * dashboard and Ekko Studio. They open from the home screen and from their
  * settings categories, over whatever screen was underneath.
  */
-private enum class HomeTool { NONE, DASHBOARD, STUDIO }
+private enum class HomeTool { NONE, DASHBOARD, STUDIO, PYTHON }
 
 /** PLAN-TERMINAL pas 3: true = TerminalView VT real (PtyTerminalScreen),
  * false = ecranul vechi pe linii. Revenire instant la nevoie. */
@@ -343,7 +344,7 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
         when (tool) {
             HomeTool.DASHBOARD -> dashboardUserStopped = false
             HomeTool.STUDIO -> studioUserStopped = false
-            HomeTool.NONE -> Unit
+            HomeTool.PYTHON, HomeTool.NONE -> Unit
         }
         settingsOpen = false
         homeTool = tool
@@ -366,7 +367,12 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
         }
     }
     if (homeTool != HomeTool.NONE && state.startupStage == StartupStage.READY) {
-        HomeToolScreen(tool = homeTool, onClose = { homeTool = HomeTool.NONE })
+        HomeToolScreen(
+            tool = homeTool,
+            state = state,
+            onInstallPython = { viewModel.installDevStack(DevStack.PYTHON) },
+            onClose = { homeTool = HomeTool.NONE },
+        )
         return
     }
     when {
@@ -2297,6 +2303,7 @@ private fun RootScreenHost(
                     onSettings = onOpenSettings,
                     onOpenDashboard = { onOpenTool(HomeTool.DASHBOARD) },
                     onOpenStudio = { onOpenTool(HomeTool.STUDIO) },
+                    onOpenPython = { onOpenTool(HomeTool.PYTHON) },
                     onPing = viewModel::pingApi,
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
@@ -3484,6 +3491,8 @@ private fun HomeToolsCard(
     onToggle: () -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenStudio: () -> Unit,
+    pythonReady: Boolean,
+    onOpenPython: () -> Unit,
 ) {
     val dashboardUp by produceState(initialValue = false) {
         while (true) {
@@ -3547,6 +3556,14 @@ private fun HomeToolsCard(
                         title = stringResource(R.string.tab_studio),
                         running = studioUp,
                         onOpen = onOpenStudio,
+                    )
+                    HomeToolTile(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Code,
+                        accent = Color(0xFF3B82F6),
+                        title = stringResource(R.string.qpy_title),
+                        running = pythonReady,
+                        onOpen = onOpenPython,
                     )
                 }
             }
@@ -3638,6 +3655,7 @@ private fun ProjectsScreen(
     onSettings: () -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenPython: () -> Unit,
     onPing: () -> Unit,
     onToggleTheme: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -3857,6 +3875,8 @@ private fun ProjectsScreen(
                     onToggle = onToggleTools,
                     onOpenDashboard = onOpenDashboard,
                     onOpenStudio = onOpenStudio,
+                    pythonReady = DevStack.PYTHON in state.installedDevStacks,
+                    onOpenPython = onOpenPython,
                 )
             }
             item {
@@ -7377,7 +7397,12 @@ private fun ServerControlBar(label: String, onStop: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeToolScreen(tool: HomeTool, onClose: () -> Unit) {
+private fun HomeToolScreen(
+    tool: HomeTool,
+    state: AppUiState,
+    onInstallPython: () -> Unit,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val installer = remember(context) { RuntimeInstaller(context.applicationContext) }
     BackHandler { onClose() }
@@ -7388,7 +7413,11 @@ private fun HomeToolScreen(tool: HomeTool, onClose: () -> Unit) {
                 title = {
                     Text(
                         stringResource(
-                            if (tool == HomeTool.STUDIO) R.string.tab_studio else R.string.tab_dashboard,
+                            when (tool) {
+                                HomeTool.STUDIO -> R.string.tab_studio
+                                HomeTool.PYTHON -> R.string.qpy_title
+                                else -> R.string.tab_dashboard
+                            },
                         ),
                     )
                 },
@@ -7410,6 +7439,7 @@ private fun HomeToolScreen(tool: HomeTool, onClose: () -> Unit) {
             when (tool) {
                 HomeTool.DASHBOARD -> DashboardTab(installer)
                 HomeTool.STUDIO -> StudioTab(installer)
+                HomeTool.PYTHON -> QPythonScreen(state, onInstallPython, onClose)
                 HomeTool.NONE -> Unit
             }
         }

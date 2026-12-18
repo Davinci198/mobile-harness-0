@@ -1250,4 +1250,18 @@
     <string name="qpy_error_uninstall_system">Doar pachetele instalate de utilizator pot fi dezinstalate.</string>
     <string name="qpy_error_process">Comanda a eșuat: %1$s</string>
     <string name="qpy_pip_done">Comanda pip s-a încheiat.</string>
+    <string name="qpy_title">Python</string>
+    <string name="qpy_tab_console">Consolă</string>
+    <string name="qpy_tab_scripts">Scripturi</string>
+    <string name="qpy_tab_packages">Pachete</string>
+    <string name="qpy_install_title">Configurează Python</string>
+    <string name="qpy_install_desc">Python rulează în mediul Ubuntu arm64 existent, folosind runtime-ul partajat. Instalează stackul Python pentru a folosi consola, a rula scripturi și a gestiona pachete.</string>
+    <string name="qpy_install_size">Dimensiune descărcare: aproximativ 55 MB (python3, pip, venv și unelte de build).</string>
+    <string name="qpy_install_button">Instalează Python</string>
+    <string name="qpy_install_progress">Se instalează Python…</string>
+    <string name="qpy_install_retry">Reîncearcă instalarea</string>
+    <string name="qpy_storage_title">Permite accesul la scripturi</string>
+    <string name="qpy_storage_desc">Python are nevoie de accesul la toate fișierele pentru a citi și salva scripturi în /sdcard/qpython/scripts3 și /sdcard/qpython/projects3.</string>
+    <string name="qpy_storage_button">Deschide setările de acces la stocare</string>
+    <string name="qpy_console_restart">Repornește</string>
 </resources>
