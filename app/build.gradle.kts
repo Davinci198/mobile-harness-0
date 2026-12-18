@@ -29,6 +29,11 @@ val hasUploadSigning = listOf(
 val runtimeReleaseBaseUrl =
     findProperty("runtimeReleaseBaseUrl") as String?
         ?: "https://github.com/Davinci198/Proxmox-VE-Laptop-Hybrid-Setup/releases/download/runtime-2026.10.1"
+// The in-app updater reads the rolling channel release published by
+// .github/workflows/dany-debug-apk.yml (tag `update-channel`, always marked
+// latest, carrying both flavours + this manifest). The URL used to 404 because
+// nothing ever uploaded the asset, and AppUpdater collapsed every failure into
+// "up to date"; the workflow and UpdateManifestTest now own that contract.
 val appUpdateManifestUrl =
     "https://github.com/Davinci198/mobile-harness-0/releases/latest/download/mobile-harness-update.json"
 val runtimeBundleDir = rootProject.layout.projectDirectory.dir("dist/runtime-bundles")
@@ -37,17 +42,6 @@ val generatedRuntimeAssets = layout.buildDirectory.dir("generated/runtime-assets
 val prepareBundledAgentAssets = tasks.register<Sync>("prepareBundledAgentAssets") {
     from(runtimeBundleDir.file("pocketdev-agy-arm64-2026.09.1.tar.zst"))
     into(generatedRuntimeAssets.map { it.dir("shared/runtime") })
-}
-
-val prepareOfflineRuntimeAssets = tasks.register<Sync>("prepareOfflineRuntimeAssets") {
-    from(
-        runtimeBundleDir.file("pocketdev-core-arm64-2026.10.1.tar.zst"),
-        runtimeBundleDir.file("pocketdev-claude-arm64-2026.09.1.tar.zst"),
-        runtimeBundleDir.file("pocketdev-python-arm64-2026.09.2.tar.zst"),
-        runtimeBundleDir.file("pocketdev-android-arm64-2026.09.1.tar.zst"),
-        runtimeBundleDir.file("pocketdev-dsh-arm64-2026.09.1.tar.zst"),
-    )
-    into(generatedRuntimeAssets.map { it.dir("offline/runtime") })
 }
 
 fun buildConfigString(value: String): String =
@@ -95,8 +89,8 @@ android {
         targetSdk = if (playBuild) 36 else 28
         // Keep literal defaults so F-Droid's static manifest parser can detect
         // the tagged release. Gradle properties may still override Play builds.
-        versionCode = 12
-        versionName = "1.0.12"
+        versionCode = 15
+        versionName = "1.0.15"
         providers.gradleProperty("appVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
 
@@ -115,25 +109,20 @@ android {
         )
     }
 
+    // Single flavour: the runtime bundles are always fetched from the release
+    // host on demand. The old "offline" flavour could never actually ship them
+    // (the archives are gitignored, so CI assembled an APK without them), and
+    // the fallback turned every "included" promise into a 500 MB download.
     flavorDimensions += "runtimeDelivery"
     productFlavors {
         create("online") {
             dimension = "runtimeDelivery"
-            buildConfigField("boolean", "OFFLINE_RUNTIME_BUNDLES", "false")
             buildConfigField("String", "RUNTIME_RELEASE_BASE_URL", buildConfigString(runtimeReleaseBaseUrl))
             buildConfigField("String", "APP_UPDATE_MANIFEST_URL", buildConfigString(appUpdateManifestUrl))
             buildConfigField("String", "APP_VARIANT", "\"online\"")
         }
-        create("offline") {
-            dimension = "runtimeDelivery"
-            buildConfigField("boolean", "OFFLINE_RUNTIME_BUNDLES", "true")
-            buildConfigField("String", "RUNTIME_RELEASE_BASE_URL", buildConfigString(runtimeReleaseBaseUrl))
-            buildConfigField("String", "APP_UPDATE_MANIFEST_URL", buildConfigString(appUpdateManifestUrl))
-            buildConfigField("String", "APP_VARIANT", "\"offline\"")
-        }
     }
 
-    sourceSets.getByName("offline").assets.srcDir(generatedRuntimeAssets.map { it.dir("offline") })
     sourceSets.getByName("main").assets.srcDir(generatedRuntimeAssets.map { it.dir("shared") })
 
     buildTypes {
@@ -146,9 +135,17 @@ android {
             signingConfigs.findByName("stableDebug")?.let { signingConfig = it }
         }
         release {
-            isMinifyEnabled = false
-            if (hasUploadSigning) {
-                signingConfig = signingConfigs.getByName("upload")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Without MH_UPLOAD_* the variant would come out unsigned and every
+            // published update would fail to install. Everything shipped so far
+            // (the debug-main / v1.0.12 APKs) is signed with the stable debug
+            // keystore, so falling back to it keeps upgrades installable; a new
+            // upload key only works for fresh installs, not for the existing
+            // user base.
+            signingConfig = when {
+                hasUploadSigning -> signingConfigs.getByName("upload")
+                else -> signingConfigs.findByName("stableDebug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -175,19 +172,26 @@ android {
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     packaging.jniLibs.useLegacyPackaging = true
     androidResources.noCompress += "zst"
-}
 
-tasks.matching { it.name.startsWith("mergeOffline") && it.name.endsWith("Assets") }
-    .configureEach { dependsOn(prepareOfflineRuntimeAssets) }
+    lint {
+        // Advisory first: this project has never run lint, so the report (CI
+        // uploads it on every push) has to be read before findings can gate the
+        // build. Flip abortOnError once a baseline exists.
+        abortOnError = false
+        warningsAsErrors = false
+        checkReleaseBuilds = false
+        // targetSdk 28 is deliberate for the direct APK: it keeps the proven
+        // PRoot execution path that the Play build (36) has not validated yet.
+        disable += "ExpiredTargetSdkVersion"
+        htmlReport = true
+    }
+}
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
     .configureEach { dependsOn(prepareBundledAgentAssets) }
 
 tasks.matching { it.name.contains("lint", ignoreCase = true) }
     .configureEach { dependsOn(prepareBundledAgentAssets) }
-
-tasks.matching { it.name.contains("Offline") && it.name.contains("lint", ignoreCase = true) }
-    .configureEach { dependsOn(prepareOfflineRuntimeAssets) }
 
 tasks.register("playReadinessCheck") {
     group = "verification"
@@ -221,6 +225,9 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
     implementation(project(":third_party:termux-terminal-view"))
+    // Ships the compiled baseline profile above: ART pre-compiles the startup
+    // and chat-composer paths on install instead of interpreting them.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.room:room-runtime:2.7.0")
     implementation("androidx.room:room-ktx:2.7.0")
     ksp("androidx.room:room-compiler:2.7.0")

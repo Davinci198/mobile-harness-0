@@ -1,5 +1,11 @@
 <resources>
     <string name="app_name">Mobile Harness</string>
+    <string name="update_installed_toast">Actualizat la %1$s</string>
+    <string name="update_installed_notification_title">Actualizare instalată</string>
+    <string name="update_installed_notification_text">Mobile Harness repornește singur. Dacă nu se deschide, atinge aici.</string>
+    <string name="notification_channel_running">Sarcini care rulează</string>
+    <string name="notification_channel_results">Rezultatele sarcinilor</string>
+    <string name="notification_channel_updates">Actualizări ale aplicației</string>
     <string name="accessibility_service_label">Acces UI Mobile Harness</string>
     <string name="accessibility_service_description">Permite Mobile Harness să citească arborele UI de pe ecran și să atingă elemente, pentru ca agentul să poată opera aplicațiile pe care i le cereți. Niciun text nu părăsește dispozitivul.</string>
     <string name="settings_language_title">Limbă</string>
@@ -587,7 +593,6 @@
     <string name="onb_complete">Finalizează</string>
     <string name="onb_continue_tools">Continuă spre configurarea instrumentelor</string>
     <string name="onb_core_download">Runtime de bază · 68.8 MB de descărcat</string>
-    <string name="onb_core_offline">Runtime de bază · 68.8 MB</string>
     <string name="onb_device_check">VERIFICARE DISPOZITIV</string>
     <string name="onb_device_not_supported">Dispozitiv neacceptat</string>
     <string name="onb_device_ready">Dispozitivul tău este gata</string>
@@ -732,7 +737,6 @@
     <string name="dash_stopped">Panou oprit</string>
     <string name="dash_stopped_desc">Serverul Hermes a fost oprit. Pornește-l din nou când ai nevoie de interfața web.</string>
     <string name="dash_unknown_error">Eroare necunoscută</string>
-    <string name="sum_all_offline">Toate bundle-urile selectate sunt incluse în această aplicație offline</string>
     <string name="sum_download_prefix">Descărcare</string>
     <string name="sum_later_suffix">Pachetele C/PHP se descarcă mai târziu</string>
     <string name="sum_wifi_suffix">Wi-Fi recomandat</string>
@@ -829,7 +833,6 @@
         <item quantity="other">%1$d atașamente</item>
     </plurals>
     <string name="an_process_project_terminal">Terminalul proiectului</string>
-    <string name="an_process_quick_terminal">Terminal rapid</string>
     <string name="diagnostics_inactive_stopped">Procesele inactive au fost oprite</string>
     <string name="diagnostics_cache_busy">Așteaptă finalizarea activității înainte de a goli ieșirea</string>
     <string name="diagnostics_cache_cleared">Ieșirea reutilizabilă a runtime-ului a fost golită</string>
@@ -1297,4 +1300,8 @@
     <string name="qpy_pkg_cancel">Anulează</string>
     <string name="qpy_pkg_empty">Niciun pachet găsit.</string>
     <string name="qpy_pkg_loading">Se încarcă pachetele…</string>
+    <string name="drawer_update_checking">Se verifică actualizările…</string>
+    <string name="drawer_up_to_date">Aveți cea mai recentă versiune.</string>
+    <string name="update_check_failed">Verificarea actualizărilor a eșuat</string>
+    <string name="app_firmware_version">v%1$s</string>
 </resources>

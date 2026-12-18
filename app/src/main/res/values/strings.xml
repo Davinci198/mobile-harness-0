@@ -1,5 +1,11 @@
 <resources>
     <string name="app_name">Mobile Harness</string>
+    <string name="update_installed_toast">Updated to %1$s</string>
+    <string name="update_installed_notification_title">Update ready</string>
+    <string name="update_installed_notification_text">Mobile Harness restarts itself. If it does not open, tap here.</string>
+    <string name="notification_channel_running">Running coding tasks</string>
+    <string name="notification_channel_results">Task results</string>
+    <string name="notification_channel_updates">App updates</string>
     <string name="accessibility_service_label">Mobile Harness UI access</string>
     <string name="accessibility_service_description">Lets Mobile Harness read the on-screen UI tree and tap elements so the agent can operate apps you ask it to. No text is sent off the device.</string>
     <string name="settings_language_title">Language</string>
@@ -587,7 +593,6 @@
     <string name="onb_complete">Complete</string>
     <string name="onb_continue_tools">Continue to tool setup</string>
     <string name="onb_core_download">Core runtime · 68.8 MB download</string>
-    <string name="onb_core_offline">Core runtime · 68.8 MB</string>
     <string name="onb_device_check">DEVICE CHECK</string>
     <string name="onb_device_not_supported">Device not supported</string>
     <string name="onb_device_ready">Your device is ready</string>
@@ -732,7 +737,6 @@
     <string name="dash_stopped">Dashboard stopped</string>
     <string name="dash_stopped_desc">The Hermes dashboard server was stopped. Start it again when you need the web UI.</string>
     <string name="dash_unknown_error">Unknown error</string>
-    <string name="sum_all_offline">All selected bundles are included in this offline app</string>
     <string name="sum_download_prefix">Download</string>
     <string name="sum_later_suffix">C/PHP packages download later</string>
     <string name="sum_wifi_suffix">Wi-Fi recommended</string>
@@ -829,7 +833,6 @@
         <item quantity="other">%1$d attachments</item>
     </plurals>
     <string name="an_process_project_terminal">Project terminal</string>
-    <string name="an_process_quick_terminal">Quick terminal</string>
     <string name="diagnostics_inactive_stopped">Inactive processes stopped</string>
     <string name="diagnostics_cache_busy">Wait for active work to finish before clearing output</string>
     <string name="diagnostics_cache_cleared">Disposable runtime output cleared</string>
@@ -1297,4 +1300,8 @@
     <string name="qpy_pkg_cancel">Cancel</string>
     <string name="qpy_pkg_empty">No packages found.</string>
     <string name="qpy_pkg_loading">Loading packages…</string>
+    <string name="drawer_update_checking">Checking for updates…</string>
+    <string name="drawer_up_to_date">You are on the latest version.</string>
+    <string name="update_check_failed">Could not check for updates</string>
+    <string name="app_firmware_version">v%1$s</string>
 </resources>
