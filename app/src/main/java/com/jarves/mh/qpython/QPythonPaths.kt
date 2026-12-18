@@ -22,6 +22,8 @@ object QPythonPaths {
     const val SCRIPTS_DIR_NAME = "scripts3"
     const val PROJECTS_DIR_NAME = "projects3"
     const val MAX_SCRIPT_BYTES = 1_048_576
+    const val MAX_EDITOR_CHARS = 100_000
+    const val MAX_EDITOR_LINE_CHARS = 4_000
 
     fun hostLayout(externalStorageRoot: File): QPythonHostLayout =
         QPythonHostLayout(
@@ -94,6 +96,17 @@ object QPythonPaths {
         listOf("python3", "-u", guestScriptPath)
 
     fun replCommand(): List<String> = listOf("python3", "-i")
+
+    /**
+     * Keeps the Compose editor responsive: a single 46-200 KB minified line
+     * makes Android's line breaker spin the main thread into an ANR. Larger or
+     * very wide files stay runnable from the list menu but are not loaded into
+     * the in-app editor.
+     */
+    fun isEditableScriptText(text: String): Boolean {
+        if (text.length > MAX_EDITOR_CHARS) return false
+        return text.lineSequence().none { it.length > MAX_EDITOR_LINE_CHARS }
+    }
 
     fun normalizeScriptName(input: String): String? {
         val trimmed = input.trim()

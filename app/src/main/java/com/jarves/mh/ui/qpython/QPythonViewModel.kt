@@ -143,12 +143,16 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
             }
             store.read(relativePath).fold(
                 onSuccess = { text ->
-                    _state.update {
-                        it.copy(
-                            openScriptPath = relativePath,
-                            editorText = text,
-                            editorDirty = false,
-                        )
+                    if (!QPythonPaths.isEditableScriptText(text)) {
+                        _state.update { it.copy(message = msg(R.string.qpy_error_script_size)) }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                openScriptPath = relativePath,
+                                editorText = text,
+                                editorDirty = false,
+                            )
+                        }
                     }
                 },
                 onFailure = { error ->
@@ -161,6 +165,10 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateEditor(text: String) {
+        if (!QPythonPaths.isEditableScriptText(text)) {
+            _state.update { it.copy(message = msg(R.string.qpy_error_script_size)) }
+            return
+        }
         _state.update { it.copy(editorText = text, editorDirty = true) }
     }
 

@@ -1245,7 +1245,7 @@
     <string name="qpy_error_read">Could not read file: %1$s</string>
     <string name="qpy_error_write">Could not write file: %1$s</string>
     <string name="qpy_error_script_name">Invalid or duplicate script name.</string>
-    <string name="qpy_error_script_size">Script is too large to open in the editor.</string>
+    <string name="qpy_error_script_size">Script is too large or has a line that is too long for the editor.</string>
     <string name="qpy_script_saved">Script saved.</string>
     <string name="qpy_error_versions">Could not read Python/pip versions.</string>
     <string name="qpy_error_packages">Could not load installed packages.</string>

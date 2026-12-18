@@ -1245,7 +1245,7 @@
     <string name="qpy_error_read">Nu am putut citi fișierul: %1$s</string>
     <string name="qpy_error_write">Nu am putut scrie fișierul: %1$s</string>
     <string name="qpy_error_script_name">Nume de script invalid sau duplicat.</string>
-    <string name="qpy_error_script_size">Scriptul e prea mare pentru a fi deschis în editor.</string>
+    <string name="qpy_error_script_size">Scriptul e prea mare sau are o linie prea lungă pentru editor.</string>
     <string name="qpy_script_saved">Script salvat.</string>
     <string name="qpy_error_versions">Nu am putut citi versiunile Python/pip.</string>
     <string name="qpy_error_packages">Nu am putut încărca pachetele instalate.</string>

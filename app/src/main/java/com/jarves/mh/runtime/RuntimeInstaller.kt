@@ -16,6 +16,7 @@ import java.util.zip.ZipInputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import com.jarves.mh.model.AgentKind
 import com.jarves.mh.model.DevStack
@@ -119,6 +120,7 @@ internal fun isCoreSystemPathOverlayGuarded(cleanName: String): Boolean {
         name.startsWith("python3") || name.startsWith("pip")
 }
 
+/** Existing base-system paths an additive stack overlay may never replace. */
 private fun overlayMustNotReplace(existing: Boolean, cleanName: String): Boolean =
     existing && isCoreSystemPathOverlayGuarded(cleanName)
 
@@ -208,6 +210,89 @@ internal fun removePythonStackFrom(root: File) {
                 .map { File(root, it.absolutePath.removePrefix(root.absolutePath).removePrefix("/")) }
         }
         .forEach { removePathFrom(it) }
+}
+
+// Paths the pinned 2026.09.2 Python bundle writes into the shared Python 3
+// dist-packages directory. On a rootfs that already has Ubuntu's Python they
+// shadow the system pip (20.0.2 vs 25.1.1) and lack distutils on Python 3.14.
+private val LEGACY_PYTHON_OVERLAY_DIST_PACKAGES = listOf(
+    "easy_install.py",
+    "pkg_resources",
+    "setuptools",
+    "setuptools-45.2.0.egg-info",
+    "wheel",
+    "wheel-0.34.2.egg-info",
+    "pip",
+    "pip-20.0.2.egg-info",
+    "__pycache__",
+)
+
+private val PIP_WHEEL_NAME = Regex("^pip-(\\d+(?:\\.\\d+)*)-(?:py2\\.)?py3-none-any\\.whl$")
+
+internal fun findSystemPipWheel(root: File): File? {
+    val wheels = File(root, "usr/share/python-wheels").listFiles() ?: return null
+    return wheels
+        .filter { it.isFile && PIP_WHEEL_NAME.matches(it.name) }
+        .maxWithOrNull(
+            Comparator { left, right ->
+                compareNumericVersions(versionFromPipWheel(left.name), versionFromPipWheel(right.name))
+            },
+        )
+}
+
+private fun versionFromPipWheel(name: String): String =
+    PIP_WHEEL_NAME.matchEntire(name)?.groupValues?.get(1).orEmpty()
+
+private fun compareNumericVersions(left: String, right: String): Int {
+    val leftParts = left.split('.').map { it.toIntOrNull() ?: 0 }
+    val rightParts = right.split('.').map { it.toIntOrNull() ?: 0 }
+    repeat(maxOf(leftParts.size, rightParts.size)) { index ->
+        val comparison = leftParts.getOrElse(index) { 0 }.compareTo(rightParts.getOrElse(index) { 0 })
+        if (comparison != 0) return comparison
+    }
+    return 0
+}
+
+/**
+ * Restores the system pip module from the Ubuntu `python3-pip-whl` wheel after
+ * an older installer extracted the legacy Python 3.8 overlay over Python 3.14.
+ * Removes only the files known to come from that overlay; base metadata such as
+ * `packaging-*.dist-info` and `pip-25.1.1.dist-info` is preserved.
+ */
+internal fun restoreSystemPythonPipFrom(root: File): Boolean {
+    val wheel = findSystemPipWheel(root) ?: return false
+    val distPackages = File(root, "usr/lib/python3/dist-packages")
+    if (!distPackages.isDirectory) return false
+    LEGACY_PYTHON_OVERLAY_DIST_PACKAGES.forEach { legacy ->
+        val target = File(distPackages, legacy)
+        if (target.exists() || java.nio.file.Files.isSymbolicLink(target.toPath())) {
+            removePathFrom(target)
+        }
+    }
+    distPackages.mkdirs()
+    val base = distPackages.canonicalFile
+    ZipInputStream(BufferedInputStream(wheel.inputStream())).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            val name = entry.name.removePrefix("./").trimStart('/')
+            if (name.isNotBlank()) {
+                val target = File(distPackages, name)
+                val parent = (target.parentFile ?: distPackages).canonicalFile
+                require(parent == base || parent.toPath().startsWith(base.toPath())) {
+                    "Unsafe path in Python wheel"
+                }
+                if (entry.isDirectory) {
+                    target.mkdirs()
+                } else {
+                    target.parentFile?.mkdirs()
+                    FileOutputStream(target).use { output -> zip.copyTo(output) }
+                }
+            }
+            zip.closeEntry()
+            entry = zip.nextEntry
+        }
+    }
+    return true
 }
 
 class RuntimeInstaller(private val context: Context) {
@@ -1268,25 +1353,50 @@ class RuntimeInstaller(private val context: Context) {
         to: Float,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
-        var verified = true
         when (stack) {
             DevStack.WEB -> {
                 onProgress(RuntimeInstallProgress("Checking Node.js and npm", from))
                 verifyGuest(proot, "node --version && npm --version", "Node.js tools could not be verified")
             }
             DevStack.PYTHON -> {
-                installRuntimeOverlay(PYTHON_BUNDLE, "Installing Python, pip, and venv", from, to, onProgress)
-                runCatching {
-                    verifyGuest(proot, "python3 --version && pip3 --version", "Python tools could not be verified")
-                }.onFailure { error ->
-                    verified = false
-                    onProgress(
-                        RuntimeInstallProgress(
-                            "Python verify failed (will retry on next launch): ${error.message?.take(120)}",
+                val pythonPresent = guestCommandSucceeds(proot, "python3 --version")
+                val pipPresent = pythonPresent && guestCommandSucceeds(proot, "python3 -m pip --version")
+                when {
+                    pipPresent -> {
+                        onProgress(
+                            RuntimeInstallProgress(
+                                "Using the Python already installed in Ubuntu",
+                                to,
+                            ),
+                        )
+                    }
+                    pythonPresent -> {
+                        onProgress(
+                            RuntimeInstallProgress(
+                                "Repairing Python pip",
+                                to,
+                                indeterminate = true,
+                            ),
+                        )
+                        check(restoreSystemPythonPipFrom(rootfs)) {
+                            "Python is installed but pip could not be repaired"
+                        }
+                    }
+                    else -> {
+                        installRuntimeOverlay(
+                            PYTHON_BUNDLE,
+                            "Installing Python, pip, and venv",
+                            from,
                             to,
-                        ),
-                    )
+                            onProgress,
+                        )
+                    }
                 }
+                verifyGuest(
+                    proot,
+                    "python3 --version && python3 -m pip --version",
+                    "Python tools could not be verified",
+                )
             }
             DevStack.ANDROID -> {
                 installAndroidToolchain(proot, from, to, onProgress)
@@ -1317,7 +1427,6 @@ class RuntimeInstaller(private val context: Context) {
                 verifyGuest(proot, "php --version && composer --version", "PHP tools could not be verified")
             }
         }
-        if (!verified) return
         writeDevStackState(readDevStackState().apply { put(stack.name, true) })
         onProgress(RuntimeInstallProgress("${stack.label} installed", to))
     }
@@ -2015,6 +2124,30 @@ class RuntimeInstaller(private val context: Context) {
         .replace(ANSI_ESCAPE, "")
         .filter { it == '\t' || it.code >= 32 }
         .take(MAX_TERMINAL_LINE)
+
+    private suspend fun guestCommandSucceeds(proot: File, command: String): Boolean {
+        val check = process(
+            proot = proot,
+            rootfs = rootfs,
+            workspace = File(rootfs, "root"),
+            environment = emptyMap(),
+            guestCommand = listOf("/usr/bin/env", "bash", "-lc", command),
+        )
+        val finished = try {
+            withTimeoutOrNull(30_000L) {
+                while (check.isAlive) delay(50)
+                true
+            } == true
+        } catch (error: Throwable) {
+            if (check.isAlive) check.destroy()
+            throw error
+        }
+        if (!finished) {
+            if (check.isAlive) check.destroy()
+            return false
+        }
+        return check.waitFor() == 0
+    }
 
     private suspend fun verifyGuest(proot: File, command: String, failureMessage: String) {
         val verify = process(

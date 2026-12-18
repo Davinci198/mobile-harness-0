@@ -107,6 +107,20 @@ class QPythonPathsTest {
     }
 
     @Test
+    fun `editor guard rejects oversized or wide scripts`() {
+        assertTrue(QPythonPaths.isEditableScriptText("print('hi')\n"))
+        assertTrue(QPythonPaths.isEditableScriptText("x".repeat(QPythonPaths.MAX_EDITOR_LINE_CHARS)))
+        assertTrue(
+            QPythonPaths.isEditableScriptText(
+                "x\n".repeat(QPythonPaths.MAX_EDITOR_CHARS / 2),
+            ),
+        )
+        assertFalse(QPythonPaths.isEditableScriptText("x".repeat(QPythonPaths.MAX_EDITOR_LINE_CHARS + 1)))
+        assertFalse(QPythonPaths.isEditableScriptText("print(1)\n" + "x".repeat(QPythonPaths.MAX_EDITOR_LINE_CHARS + 1)))
+        assertFalse(QPythonPaths.isEditableScriptText("x\n".repeat(QPythonPaths.MAX_EDITOR_CHARS / 2) + "x"))
+    }
+
+    @Test
     fun `guest script cwd and commands`() {
         assertEquals("/qpython/scripts3", QPythonPaths.guestScriptCwd("/qpython/scripts3/x.py"))
         assertEquals("/qpython", QPythonPaths.guestScriptCwd("/qpython/x.py"))
