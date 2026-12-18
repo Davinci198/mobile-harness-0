@@ -20,9 +20,6 @@ object QPythonPip {
     fun isValidRequirement(spec: String): Boolean {
         val trimmed = spec.trim()
         if (trimmed.isEmpty()) return false
-        if (trimmed != spec && spec.isNotEmpty() && spec.any { it.isWhitespace() } && trimmed.any { it.isWhitespace() }) {
-            return false
-        }
         if (trimmed.any { it.isWhitespace() || it == ';' || it == '/' || it == '\\' }) return false
         return REQUIREMENT_CHARS.matches(trimmed)
     }
@@ -82,6 +79,11 @@ object QPythonPip {
     fun isUninstallAllowed(name: String, packages: List<QPythonInstalledPackage>): Boolean {
         val key = normalizedName(name)
         return packages.any { normalizedName(it.name) == key && it.userInstalled }
+    }
+
+    fun isUserPackage(name: String, userPackages: List<QPythonPackage>): Boolean {
+        val key = normalizedName(name)
+        return userPackages.any { normalizedName(it.name) == key }
     }
 
     private fun normalizedName(name: String): String = name.lowercase().replace('_', '-')

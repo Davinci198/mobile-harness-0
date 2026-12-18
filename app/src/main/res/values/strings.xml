@@ -1254,6 +1254,7 @@
     <string name="qpy_error_process">Command failed: %1$s</string>
     <string name="qpy_pip_done">pip command finished.</string>
     <string name="qpy_title">Python</string>
+    <string name="qpy_preparing">Preparing Python…</string>
     <string name="qpy_tab_console">Console</string>
     <string name="qpy_tab_scripts">Scripts</string>
     <string name="qpy_tab_packages">Packages</string>
@@ -1267,6 +1268,7 @@
     <string name="qpy_storage_desc">Python needs All files access to read and save scripts in /sdcard/qpython/scripts3 and /sdcard/qpython/projects3.</string>
     <string name="qpy_storage_button">Open storage access settings</string>
     <string name="qpy_console_restart">Restart</string>
+    <string name="qpy_console_restart_failed">Could not restart the Python console.</string>
     <string name="qpy_scripts_root_scripts">Scripts</string>
     <string name="qpy_scripts_root_projects">Projects</string>
     <string name="qpy_scripts_up">Up</string>

@@ -184,10 +184,9 @@ internal fun removePathFrom(file: File) {
 }
 
 /**
- * Removes the optional Python overlay from a rootfs.
- *
- * Interpreter paths carry the minor version, which changed from 3.8 to 3.14 together
- * with the Ubuntu 26.04 base, so entries are matched by prefix rather than pinned.
+ * Removes the optional legacy Python 3.8 bundle from a rootfs that has no
+ * system interpreter. When Ubuntu already provides Python, use
+ * [removePythonStackArtifacts] so the base interpreter survives.
  */
 internal fun removePythonStackFrom(root: File) {
     listOf(
@@ -212,6 +211,63 @@ internal fun removePythonStackFrom(root: File) {
         .forEach { removePathFrom(it) }
 }
 
+private val SYSTEM_PYTHON_BINARY = Regex("^python3\\.(\\d+)$")
+
+/** True when the rootfs has an Ubuntu-provided Python (everything except the legacy 3.8 bundle). */
+internal fun hasSystemPythonInterpreter(root: File): Boolean =
+    File(root, "usr/bin")
+        .listFiles()
+        .orEmpty()
+        .mapNotNull { SYSTEM_PYTHON_BINARY.matchEntire(it.name)?.groupValues?.get(1) }
+        .any { minor -> minor != "8" }
+
+private fun removeLegacyPython38Paths(root: File) {
+    listOf(
+        "usr/bin/python3.8",
+        "usr/bin/python3.8-config",
+        "usr/local/bin/python3.8",
+        "usr/lib/python3.8",
+        "usr/local/lib/python3.8",
+    ).forEach { removePathFrom(File(root, it)) }
+    listOf("usr/lib", "usr/local/lib", "usr/lib/aarch64-linux-gnu")
+        .flatMap { directory ->
+            File(root, directory)
+                .listFiles()
+                .orEmpty()
+                .filter { it.name.startsWith("libpython3.8") }
+                .map { entry -> File(root, entry.absolutePath.removePrefix(root.absolutePath).removePrefix("/")) }
+        }
+        .forEach { removePathFrom(it) }
+}
+
+/**
+ * Removes the legacy Python 3.8 bundle (if it was ever extracted) without
+ * touching the Ubuntu Python/pip that Hermes and other tools use. Returns
+ * whether the system pip environment was repaired after removing the overlay.
+ */
+internal fun removeLegacyPythonOverlayFrom(root: File): Boolean {
+    removeLegacyPython38Paths(root)
+    val repaired = restoreSystemPythonPipFrom(root)
+    if (repaired) {
+        removePathFrom(File(root, ".pocket-python-tools-version"))
+        removePathFrom(File(root, "root/.cache/pip"))
+    }
+    return repaired
+}
+
+/** Removes the Python dev stack, preserving any system Python the stack adopted. */
+internal fun removePythonStackArtifacts(root: File) {
+    if (hasSystemPythonInterpreter(root)) {
+        if (File(root, ".pocket-python-tools-version").exists() ||
+            File(root, "usr/bin/python3.8").exists()
+        ) {
+            removeLegacyPythonOverlayFrom(root)
+        }
+    } else {
+        removePythonStackFrom(root)
+    }
+}
+
 // Paths the pinned 2026.09.2 Python bundle writes into the shared Python 3
 // dist-packages directory. On a rootfs that already has Ubuntu's Python they
 // shadow the system pip (20.0.2 vs 25.1.1) and lack distutils on Python 3.14.
@@ -228,20 +284,25 @@ private val LEGACY_PYTHON_OVERLAY_DIST_PACKAGES = listOf(
 )
 
 private val PIP_WHEEL_NAME = Regex("^pip-(\\d+(?:\\.\\d+)*)-(?:py2\\.)?py3-none-any\\.whl$")
+private val SETUPTOOLS_WHEEL_NAME = Regex("^setuptools-(\\d+(?:\\.\\d+)*)-(?:py2\\.)?py3-none-any\\.whl$")
+private val WHEEL_PACKAGE_WHEEL_NAME = Regex("^wheel-(\\d+(?:\\.\\d+)*)-(?:py2\\.)?py3-none-any\\.whl$")
 
-internal fun findSystemPipWheel(root: File): File? {
+internal fun findSystemPipWheel(root: File): File? =
+    findNewestPureWheel(root, PIP_WHEEL_NAME)
+
+private fun findNewestPureWheel(root: File, pattern: Regex): File? {
     val wheels = File(root, "usr/share/python-wheels").listFiles() ?: return null
     return wheels
-        .filter { it.isFile && PIP_WHEEL_NAME.matches(it.name) }
+        .filter { it.isFile && pattern.matches(it.name) }
         .maxWithOrNull(
             Comparator { left, right ->
-                compareNumericVersions(versionFromPipWheel(left.name), versionFromPipWheel(right.name))
+                compareNumericVersions(versionFromWheel(pattern, left.name), versionFromWheel(pattern, right.name))
             },
         )
 }
 
-private fun versionFromPipWheel(name: String): String =
-    PIP_WHEEL_NAME.matchEntire(name)?.groupValues?.get(1).orEmpty()
+private fun versionFromWheel(pattern: Regex, name: String): String =
+    pattern.matchEntire(name)?.groupValues?.get(1).orEmpty()
 
 private fun compareNumericVersions(left: String, right: String): Int {
     val leftParts = left.split('.').map { it.toIntOrNull() ?: 0 }
@@ -254,13 +315,14 @@ private fun compareNumericVersions(left: String, right: String): Int {
 }
 
 /**
- * Restores the system pip module from the Ubuntu `python3-pip-whl` wheel after
- * an older installer extracted the legacy Python 3.8 overlay over Python 3.14.
- * Removes only the files known to come from that overlay; base metadata such as
- * `packaging-*.dist-info` and `pip-25.1.1.dist-info` is preserved.
+ * Restores the system Python packages from Ubuntu's `python3-*-whl` wheels
+ * after an older installer extracted the legacy Python 3.8 overlay over the
+ * Python 3.14 dist-packages. Removes only files known to come from that
+ * overlay; stale metadata for packages that cannot be restored is dropped so
+ * `pip list` never claims a broken module is importable.
  */
 internal fun restoreSystemPythonPipFrom(root: File): Boolean {
-    val wheel = findSystemPipWheel(root) ?: return false
+    val pipWheel = findSystemPipWheel(root) ?: return false
     val distPackages = File(root, "usr/lib/python3/dist-packages")
     if (!distPackages.isDirectory) return false
     LEGACY_PYTHON_OVERLAY_DIST_PACKAGES.forEach { legacy ->
@@ -270,6 +332,26 @@ internal fun restoreSystemPythonPipFrom(root: File): Boolean {
         }
     }
     distPackages.mkdirs()
+
+    replaceDistInfoWithWheel(distPackages, "pip", pipWheel)
+    val setuptoolsWheel = findNewestPureWheel(root, SETUPTOOLS_WHEEL_NAME)
+    if (setuptoolsWheel != null) {
+        replaceDistInfoWithWheel(distPackages, "setuptools", setuptoolsWheel)
+    } else {
+        removeDistInfo(distPackages, "setuptools")
+    }
+    val wheelPackage = findNewestPureWheel(root, WHEEL_PACKAGE_WHEEL_NAME)
+        ?.takeIf { compareNumericVersions(versionFromWheel(WHEEL_PACKAGE_WHEEL_NAME, it.name), "0.40") >= 0 }
+    if (wheelPackage != null) {
+        replaceDistInfoWithWheel(distPackages, "wheel", wheelPackage)
+    } else {
+        removeDistInfo(distPackages, "wheel")
+    }
+    return true
+}
+
+private fun replaceDistInfoWithWheel(distPackages: File, packageName: String, wheel: File) {
+    removeDistInfo(distPackages, packageName)
     val base = distPackages.canonicalFile
     ZipInputStream(BufferedInputStream(wheel.inputStream())).use { zip ->
         var entry = zip.nextEntry
@@ -292,7 +374,12 @@ internal fun restoreSystemPythonPipFrom(root: File): Boolean {
             entry = zip.nextEntry
         }
     }
-    return true
+}
+
+private fun removeDistInfo(distPackages: File, packageName: String) {
+    distPackages.listFiles().orEmpty()
+        .filter { it.name.startsWith("$packageName-") && it.name.endsWith(".dist-info") }
+        .forEach { removePathFrom(it) }
 }
 
 class RuntimeInstaller(private val context: Context) {
@@ -1303,7 +1390,7 @@ class RuntimeInstaller(private val context: Context) {
         onProgress(RuntimeInstallProgress("${stack.label} removed", 1f))
     }
 
-    private fun removePythonStack(root: File = rootfs) = removePythonStackFrom(root)
+    private fun removePythonStack(root: File = rootfs) = removePythonStackArtifacts(root)
 
     private fun removeAndroidStack() {
         listOf(
@@ -1359,8 +1446,16 @@ class RuntimeInstaller(private val context: Context) {
                 verifyGuest(proot, "node --version && npm --version", "Node.js tools could not be verified")
             }
             DevStack.PYTHON -> {
-                val pythonPresent = guestCommandSucceeds(proot, "python3 --version")
-                val pipPresent = pythonPresent && guestCommandSucceeds(proot, "python3 -m pip --version")
+                val pythonExit = guestCommandExitCode(proot, "python3 --version")
+                check(pythonExit != null) { "Timed out while checking Python" }
+                val pythonPresent = pythonExit == 0
+                val pipExit = if (pythonPresent) {
+                    guestCommandExitCode(proot, "python3 -m pip --version")
+                } else {
+                    1
+                }
+                check(pipExit != null) { "Timed out while checking Python pip" }
+                val pipPresent = pipExit == 0
                 when {
                     pipPresent -> {
                         onProgress(
@@ -1378,8 +1473,9 @@ class RuntimeInstaller(private val context: Context) {
                                 indeterminate = true,
                             ),
                         )
-                        check(restoreSystemPythonPipFrom(rootfs)) {
-                            "Python is installed but pip could not be repaired"
+                        check(removeLegacyPythonOverlayFrom(rootfs)) {
+                            "Python is installed but pip could not be repaired: " +
+                                "no /usr/share/python-wheels pip wheel was found"
                         }
                     }
                     else -> {
@@ -2125,7 +2221,8 @@ class RuntimeInstaller(private val context: Context) {
         .filter { it == '\t' || it.code >= 32 }
         .take(MAX_TERMINAL_LINE)
 
-    private suspend fun guestCommandSucceeds(proot: File, command: String): Boolean {
+    /** Returns the exit code, or null when the probe times out. */
+    private suspend fun guestCommandExitCode(proot: File, command: String): Int? {
         val check = process(
             proot = proot,
             rootfs = rootfs,
@@ -2133,20 +2230,22 @@ class RuntimeInstaller(private val context: Context) {
             environment = emptyMap(),
             guestCommand = listOf("/usr/bin/env", "bash", "-lc", command),
         )
-        val finished = try {
-            withTimeoutOrNull(30_000L) {
+        return try {
+            val finished = withTimeoutOrNull(30_000L) {
                 while (check.isAlive) delay(50)
                 true
             } == true
+            if (!finished) {
+                if (check.isAlive) check.destroyForcibly()
+                runCatching { check.waitFor() }
+                null
+            } else {
+                check.waitFor()
+            }
         } catch (error: Throwable) {
-            if (check.isAlive) check.destroy()
+            if (check.isAlive) check.destroyForcibly()
             throw error
         }
-        if (!finished) {
-            if (check.isAlive) check.destroy()
-            return false
-        }
-        return check.waitFor() == 0
     }
 
     private suspend fun verifyGuest(proot: File, command: String, failureMessage: String) {

@@ -355,12 +355,14 @@ private object PtyTerminalRegistry {
         installer: RuntimeInstaller,
         context: android.content.Context,
         backend: PtyTerminalBackend,
-    ) {
+    ): Boolean {
         val idx = globalIndexOf(backend)
-        if (idx < 0) return
+        if (idx < 0) return false
         val spec = backend.spec
+        val replacement = PtyTerminalBackend(installer, context.applicationContext, spec)
         backend.close()
-        backends[idx] = PtyTerminalBackend(installer, context.applicationContext, spec)
+        backends[idx] = replacement
+        return true
     }
 
     fun select(backend: PtyTerminalBackend) {
@@ -403,9 +405,11 @@ internal fun restartActivePtySession(
     installer: RuntimeInstaller,
     context: Context,
     slug: String,
-) {
-    val active = PtyTerminalRegistry.active(slug) ?: return
-    runCatching { PtyTerminalRegistry.restart(installer, context.applicationContext, active) }
+): Boolean {
+    val active = PtyTerminalRegistry.active(slug) ?: return false
+    return runCatching {
+        PtyTerminalRegistry.restart(installer, context.applicationContext, active)
+    }.getOrDefault(false)
 }
 
 /**

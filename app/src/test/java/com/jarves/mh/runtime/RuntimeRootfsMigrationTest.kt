@@ -92,6 +92,50 @@ class RuntimeRootfsMigrationTest {
     }
 
     @Test
+    fun removesPythonStackPreservesAdoptedSystemPythonAndRepairsPip() {
+        val rootfs = temporaryFolder.newFolder("system-python-rootfs")
+        val baseFiles = listOf(
+            "usr/bin/python3",
+            "usr/bin/python3.14",
+            "usr/bin/pip3",
+            "usr/lib/python3.14/os.py",
+            "usr/local/lib/python3.14/site.py",
+            "usr/lib/aarch64-linux-gnu/libpython3.14.so.1.0",
+        )
+        (baseFiles + listOf(
+            "usr/bin/python3.8",
+            "usr/lib/python3.8/os.py",
+            "usr/local/lib/python3.8/site.py",
+        )).forEach { path ->
+            File(rootfs, path).apply { parentFile?.mkdirs(); writeText("x") }
+        }
+        File(rootfs, ".pocket-python-tools-version").writeText("python-bundle-2026.09.2")
+        val dist = File(rootfs, "usr/lib/python3/dist-packages").apply { mkdirs() }
+        File(dist, "pip/__init__.py").apply { parentFile?.mkdirs(); writeText("legacy") }
+        File(dist, "pip-20.0.2.egg-info/PKG-INFO").apply { parentFile?.mkdirs(); writeText("legacy") }
+        val pipWheel = File(rootfs, "usr/share/python-wheels/pip-25.1.1-py3-none-any.whl")
+        pipWheel.parentFile?.mkdirs()
+        java.util.zip.ZipOutputStream(pipWheel.outputStream()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("pip/__init__.py"))
+            zip.write("base".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(java.util.zip.ZipEntry("pip-25.1.1.dist-info/METADATA"))
+            zip.write("Name: pip\nVersion: 25.1.1\n".toByteArray())
+            zip.closeEntry()
+        }
+
+        removePythonStackArtifacts(rootfs)
+
+        baseFiles.forEach { assertTrue("$it must survive", File(rootfs, it).exists()) }
+        listOf("usr/bin/python3.8", "usr/lib/python3.8", "usr/local/lib/python3.8").forEach {
+            assertFalse("$it should be removed", File(rootfs, it).exists())
+        }
+        assertFalse(File(rootfs, ".pocket-python-tools-version").exists())
+        assertEquals("base", File(dist, "pip/__init__.py").readText())
+        assertFalse(File(dist, "pip-20.0.2.egg-info").exists())
+    }
+
+    @Test
     fun rewriteGuestHostsAddsLoopbackAliasesWhenLocalhostMissing() {
         val hosts = temporaryFolder.newFile("hosts-empty")
         hosts.writeText("104.20.32.17 models.opencode.ai\n192.168.1.2 mybox.internal\n")

@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,12 +78,31 @@ fun QPythonScreen(
         }
     }
 
-    BackHandler(enabled = qstate.openScriptPath != null) { vm.closeEditor() }
+    BackHandler(
+        enabled = qstate.tab == QPythonTab.SCRIPTS && qstate.openScriptPath != null,
+    ) { vm.closeEditor() }
 
     when {
         !pythonInstalled -> QPythonInstallGate(state = state, onInstallPython = onInstallPython)
+        !qstate.layoutReady -> QPythonPreparingGate()
         !qstate.storageAvailable -> QPythonStorageGate()
         else -> QPythonTabs(vm = vm, qstate = qstate)
+    }
+}
+
+@Composable
+private fun QPythonPreparingGate() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator()
+            Text(
+                text = stringResource(R.string.qpy_preparing),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

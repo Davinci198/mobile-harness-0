@@ -37,7 +37,19 @@ object QPythonPaths {
             layout.root.mkdirs()
             layout.scripts.mkdirs()
             layout.projects.mkdirs()
-            layout.root.isDirectory && layout.scripts.isDirectory && layout.projects.isDirectory
+            if (!(layout.root.isDirectory && layout.scripts.isDirectory && layout.projects.isDirectory)) {
+                return@runCatching false
+            }
+            if (layout.scripts.listFiles() == null || layout.projects.listFiles() == null) {
+                return@runCatching false
+            }
+            val probe = File(layout.scripts, ".qpy-write-probe-${System.nanoTime()}")
+            try {
+                probe.writeText("ok")
+            } finally {
+                probe.delete()
+            }
+            true
         }.getOrDefault(false)
     }
 
@@ -105,7 +117,20 @@ object QPythonPaths {
      */
     fun isEditableScriptText(text: String): Boolean {
         if (text.length > MAX_EDITOR_CHARS) return false
-        return text.lineSequence().none { it.length > MAX_EDITOR_LINE_CHARS }
+        var lineStart = 0
+        var index = 0
+        while (index < text.length) {
+            val c = text[index]
+            if (c == '\n' || c == '\r') {
+                if (index - lineStart > MAX_EDITOR_LINE_CHARS) return false
+                if (c == '\r' && index + 1 < text.length && text[index + 1] == '\n') {
+                    index++
+                }
+                lineStart = index + 1
+            }
+            index++
+        }
+        return text.length - lineStart <= MAX_EDITOR_LINE_CHARS
     }
 
     /**
@@ -155,7 +180,7 @@ object QPythonPaths {
 
     fun normalizeScriptName(input: String): String? {
         val trimmed = input.trim()
-        if (trimmed.isEmpty() || trimmed == "." || trimmed == "..") return null
+        if (trimmed.isEmpty() || trimmed == "." || trimmed == ".." || trimmed.startsWith(".")) return null
         if (trimmed.length > 255) return null
         if (trimmed.any { it == '/' || it == '\\' || it == '\u0000' || it.isISOControl() }) return null
         return if (trimmed.endsWith(".py")) trimmed else "$trimmed.py"

@@ -95,4 +95,12 @@ class QPythonPipTest {
         assertFalse(QPythonPip.isUninstallAllowed("pip", packages))
         assertFalse(QPythonPip.isUninstallAllowed("unknown", packages))
     }
+
+    @Test
+    fun `isUserPackage checks the fresh user list`() {
+        val user = listOf(QPythonPackage("six", "1.16.0"), QPythonPackage("typing_extensions", "4.12.0"))
+        assertTrue(QPythonPip.isUserPackage("six", user))
+        assertTrue(QPythonPip.isUserPackage("typing-extensions", user))
+        assertFalse(QPythonPip.isUserPackage("pip", user))
+    }
 }

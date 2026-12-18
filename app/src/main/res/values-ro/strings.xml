@@ -1254,6 +1254,7 @@
     <string name="qpy_error_process">Comanda a eșuat: %1$s</string>
     <string name="qpy_pip_done">Comanda pip s-a încheiat.</string>
     <string name="qpy_title">Python</string>
+    <string name="qpy_preparing">Se pregătește Python…</string>
     <string name="qpy_tab_console">Consolă</string>
     <string name="qpy_tab_scripts">Scripturi</string>
     <string name="qpy_tab_packages">Pachete</string>
@@ -1267,6 +1268,7 @@
     <string name="qpy_storage_desc">Python are nevoie de accesul la toate fișierele pentru a citi și salva scripturi în /sdcard/qpython/scripts3 și /sdcard/qpython/projects3.</string>
     <string name="qpy_storage_button">Deschide setările de acces la stocare</string>
     <string name="qpy_console_restart">Repornește</string>
+    <string name="qpy_console_restart_failed">Nu am putut reporni consola Python.</string>
     <string name="qpy_scripts_root_scripts">Scripturi</string>
     <string name="qpy_scripts_root_projects">Proiecte</string>
     <string name="qpy_scripts_up">Sus</string>

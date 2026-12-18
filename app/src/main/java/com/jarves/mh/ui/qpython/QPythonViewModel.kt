@@ -1,6 +1,7 @@
 package com.jarves.mh.ui.qpython
 
 import android.app.Application
+import android.os.Build
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import com.jarves.mh.qpython.QPythonScriptEntry
 import com.jarves.mh.qpython.QPythonScriptStore
 import com.jarves.mh.runtime.NativeSpawnProcess
 import com.jarves.mh.runtime.RuntimeInstaller
+import com.jarves.mh.storage.DeviceFsFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,7 @@ enum class QPythonScriptRoot(val dirName: String) {
 
 data class QPythonUiState(
     val tab: QPythonTab = QPythonTab.CONSOLE,
+    val layoutReady: Boolean = false,
     val storageAvailable: Boolean = true,
     val scriptsRoot: QPythonScriptRoot = QPythonScriptRoot.SCRIPTS,
     val currentDir: String = "scripts3",
@@ -75,13 +78,29 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
 
     fun ensureReady() {
         viewModelScope.launch(Dispatchers.IO) {
-            if (!store.ensureLayout()) {
+            val allFilesGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                DeviceFsFactory(app).isAllFilesGranted()
+            if (!allFilesGranted) {
                 _state.update {
-                    it.copy(storageAvailable = false, message = msg(R.string.qpy_error_storage))
+                    it.copy(
+                        layoutReady = true,
+                        storageAvailable = false,
+                        message = msg(R.string.qpy_error_storage),
+                    )
                 }
                 return@launch
             }
-            _state.update { it.copy(storageAvailable = true) }
+            if (!store.ensureLayout()) {
+                _state.update {
+                    it.copy(
+                        layoutReady = true,
+                        storageAvailable = false,
+                        message = msg(R.string.qpy_error_storage),
+                    )
+                }
+                return@launch
+            }
+            _state.update { it.copy(layoutReady = true, storageAvailable = true) }
             refreshScriptsInternal()
             if (installer.isStackInstalled(DevStack.PYTHON)) {
                 refreshVersionsInternal()
@@ -226,7 +245,13 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
     private fun saveScriptInternal(path: String, text: String): Boolean =
         store.write(path, text).fold(
             onSuccess = {
-                _state.update { it.copy(editorDirty = false, message = msg(R.string.qpy_script_saved)) }
+                _state.update { current ->
+                    val stillCurrent = current.openScriptPath == path && editorContent(current) == text
+                    current.copy(
+                        editorDirty = if (stillCurrent) false else current.editorDirty,
+                        message = msg(R.string.qpy_script_saved),
+                    )
+                }
                 true
             },
             onFailure = { error ->
@@ -344,13 +369,33 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
 
     fun uninstallPackage(name: String) {
         if (_state.value.pipRunning) return
-        if (!QPythonPip.isValidPackageName(name) ||
-            !QPythonPip.isUninstallAllowed(name, _state.value.packages)
-        ) {
+        if (!QPythonPip.isValidPackageName(name)) {
             _state.update { it.copy(message = msg(R.string.qpy_error_uninstall_system)) }
             return
         }
-        startPipCommand(QPythonPip.uninstallCommand(name), refreshVersions = false)
+        _state.update { it.copy(pipRunning = true, pipExitCode = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val userPackages = try {
+                val user = runGuest(QPythonPip.listUserCommand())
+                if (user.exitCode == 0) {
+                    QPythonPip.parsePackageList(user.output.trim()).getOrNull()
+                } else {
+                    null
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            if (userPackages == null || !QPythonPip.isUserPackage(name, userPackages)) {
+                _state.update {
+                    it.copy(
+                        pipRunning = false,
+                        message = msg(R.string.qpy_error_uninstall_system),
+                    )
+                }
+                return@launch
+            }
+            executePipCommand(QPythonPip.uninstallCommand(name), refreshVersions = false)
+        }
     }
 
     fun upgradePip() {
@@ -359,37 +404,42 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun startPipCommand(command: List<String>, refreshVersions: Boolean) {
+        if (_state.value.pipRunning) return
         _state.update { it.copy(pipRunning = true, pipExitCode = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val result = runGuest(
-                    command = command,
-                    outputHeader = "$ ${command.joinToString(" ")}\n",
+            executePipCommand(command, refreshVersions)
+        }
+    }
+
+    private suspend fun executePipCommand(command: List<String>, refreshVersions: Boolean) {
+        try {
+            val result = runGuest(
+                command = command,
+                outputHeader = "$ ${command.joinToString(" ")}\n",
+            )
+            refreshPackagesInternal()
+            if (refreshVersions) refreshVersionsInternal()
+            _state.update {
+                it.copy(
+                    pipRunning = false,
+                    pipExitCode = result.exitCode,
+                    message = if (result.exitCode == 0) {
+                        msg(R.string.qpy_pip_done)
+                    } else {
+                        msg(
+                            R.string.qpy_error_process,
+                            lastNonBlankLine(result.output) ?: command.joinToString(" "),
+                        )
+                    },
                 )
-                refreshPackagesInternal()
-                if (refreshVersions) refreshVersionsInternal()
-                _state.update {
-                    it.copy(
-                        pipRunning = false,
-                        pipExitCode = result.exitCode,
-                        message = if (result.exitCode == 0) {
-                            msg(R.string.qpy_pip_done)
-                        } else {
-                            msg(
-                                R.string.qpy_error_process,
-                                lastNonBlankLine(result.output) ?: command.joinToString(" "),
-                            )
-                        },
-                    )
-                }
-            } catch (t: Throwable) {
-                _state.update {
-                    it.copy(
-                        pipRunning = false,
-                        pipExitCode = -1,
-                        message = msg(R.string.qpy_error_process, t.message ?: command.joinToString(" ")),
-                    )
-                }
+            }
+        } catch (t: Throwable) {
+            _state.update {
+                it.copy(
+                    pipRunning = false,
+                    pipExitCode = -1,
+                    message = msg(R.string.qpy_error_process, t.message ?: command.joinToString(" ")),
+                )
             }
         }
     }
@@ -407,8 +457,16 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
         try {
             val python = runGuest(listOf("python3", "--version"))
             val pip = runGuest(listOf("python3", "-m", "pip", "--version"))
-            val pythonLine = if (python.exitCode == 0) firstNonBlankLine(python.output) else null
-            val pipLine = if (pip.exitCode == 0) firstNonBlankLine(pip.output) else null
+            val pythonLine = if (python.exitCode == 0) {
+                firstNonBlankLine(python.output)?.let { versionToken(it, "Python") }
+            } else {
+                null
+            }
+            val pipLine = if (pip.exitCode == 0) {
+                firstNonBlankLine(pip.output)?.let { versionToken(it, "pip") }
+            } else {
+                null
+            }
             if (pythonLine == null && pipLine == null) {
                 _state.update { it.copy(message = msg(R.string.qpy_error_versions)) }
                 return
@@ -509,6 +567,11 @@ class QPythonViewModel(application: Application) : AndroidViewModel(application)
 
     private fun firstNonBlankLine(text: String): String? =
         text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+
+    private fun versionToken(line: String, label: String): String {
+        val match = Regex("^${Regex.escape(label)}\\s+(\\S+)", RegexOption.IGNORE_CASE).find(line)
+        return match?.groupValues?.get(1) ?: line
+    }
 
     private fun lastNonBlankLine(text: String): String? =
         text.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }

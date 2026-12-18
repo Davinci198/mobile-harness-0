@@ -14,16 +14,26 @@ import org.junit.Test
 class SystemPythonPipRepairTest {
     private fun tempRoot(): File = Files.createTempDirectory("mh-python-repair").toFile()
 
-    private fun writeWheel(file: File, content: String) {
+    private fun writeWheel(file: File, entries: Map<String, String>) {
         file.parentFile?.mkdirs()
         ZipOutputStream(FileOutputStream(file)).use { zip ->
-            zip.putNextEntry(ZipEntry("pip/__init__.py"))
-            zip.write(content.toByteArray())
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry("pip-25.1.1.dist-info/RECORD"))
-            zip.write("pip/__init__.py,,\n".toByteArray())
-            zip.closeEntry()
+            entries.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
         }
+    }
+
+    private fun writePackageWheel(file: File, pkg: String, version: String, content: String) {
+        writeWheel(
+            file,
+            mapOf(
+                "$pkg/__init__.py" to content,
+                "$pkg-$version.dist-info/METADATA" to "Name: $pkg\nVersion: $version\n",
+                "$pkg-$version.dist-info/RECORD" to "$pkg/__init__.py,,\n",
+            ),
+        )
     }
 
     @Test
@@ -50,12 +60,21 @@ class SystemPythonPipRepairTest {
     }
 
     @Test
-    fun `restoreSystemPythonPipFrom removes legacy overlay and extracts pip wheel`() {
+    fun `restoreSystemPythonPipFrom removes legacy overlay and restores wheels`() {
         val root = tempRoot()
         val dist = File(root, "usr/lib/python3/dist-packages").apply { mkdirs() }
         val wheels = File(root, "usr/share/python-wheels").apply { mkdirs() }
-        writeWheel(File(wheels, "pip-25.1.1-py3-none-any.whl"), "# base pip\n")
-        writeWheel(File(wheels, "pip-20.0.2-py2.py3-none-any.whl"), "# legacy pip\n")
+        writePackageWheel(File(wheels, "pip-25.1.1-py3-none-any.whl"), "pip", "25.1.1", "# base pip\n")
+        File(wheels, "pip-20.0.2-py2.py3-none-any.whl").writeText("legacy")
+        writeWheel(
+            File(wheels, "setuptools-78.1.1-py3-none-any.whl"),
+            mapOf(
+                "setuptools/__init__.py" to "# base setuptools\n",
+                "pkg_resources/__init__.py" to "# base pkg_resources\n",
+                "setuptools-78.1.1.dist-info/METADATA" to "Name: setuptools\nVersion: 78.1.1\n",
+            ),
+        )
+        writePackageWheel(File(wheels, "wheel-0.46.3-py3-none-any.whl"), "wheel", "0.46.3", "# base wheel\n")
 
         File(dist, "pip/__init__.py").apply { parentFile?.mkdirs(); writeText("# legacy pip\n") }
         File(dist, "pip-20.0.2.egg-info/PKG-INFO").apply { parentFile?.mkdirs(); writeText("legacy") }
@@ -67,8 +86,6 @@ class SystemPythonPipRepairTest {
         File(dist, "easy_install.py").writeText("legacy")
         File(dist, "__pycache__/old.pyc").apply { parentFile?.mkdirs(); writeText("legacy") }
         File(dist, "packaging-26.0.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
-        File(dist, "pip-25.1.1.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
-        File(dist, "wheel-0.46.3.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
         File(dist, "keep.txt").writeText("keep")
 
         assertTrue(restoreSystemPythonPipFrom(root))
@@ -76,17 +93,35 @@ class SystemPythonPipRepairTest {
         assertEquals("# base pip\n", File(dist, "pip/__init__.py").readText())
         assertTrue(File(dist, "pip-25.1.1.dist-info/RECORD").isFile)
         assertFalse(File(dist, "pip-20.0.2.egg-info").exists())
-        assertFalse(File(dist, "setuptools").exists())
+        assertEquals("# base setuptools\n", File(dist, "setuptools/__init__.py").readText())
+        assertEquals("# base pkg_resources\n", File(dist, "pkg_resources/__init__.py").readText())
+        assertTrue(File(dist, "setuptools-78.1.1.dist-info/METADATA").isFile)
         assertFalse(File(dist, "setuptools-45.2.0.egg-info").exists())
-        assertFalse(File(dist, "wheel").exists())
+        assertEquals("# base wheel\n", File(dist, "wheel/__init__.py").readText())
+        assertTrue(File(dist, "wheel-0.46.3.dist-info/METADATA").isFile)
         assertFalse(File(dist, "wheel-0.34.2.egg-info").exists())
-        assertFalse(File(dist, "pkg_resources").exists())
         assertFalse(File(dist, "easy_install.py").exists())
         assertFalse(File(dist, "__pycache__").exists())
         assertTrue(File(dist, "packaging-26.0.dist-info/METADATA").isFile)
-        assertTrue(File(dist, "pip-25.1.1.dist-info/METADATA").isFile)
-        assertTrue(File(dist, "wheel-0.46.3.dist-info/METADATA").isFile)
         assertTrue(File(dist, "keep.txt").isFile)
+    }
+
+    @Test
+    fun `restoreSystemPythonPipFrom drops stale metadata without matching wheels`() {
+        val root = tempRoot()
+        val dist = File(root, "usr/lib/python3/dist-packages").apply { mkdirs() }
+        val wheels = File(root, "usr/share/python-wheels").apply { mkdirs() }
+        writePackageWheel(File(wheels, "pip-25.1.1-py3-none-any.whl"), "pip", "25.1.1", "# base pip\n")
+        File(wheels, "wheel-0.34.2-py2.py3-none-any.whl").writeText("too old")
+        File(dist, "wheel-0.46.3.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("stale") }
+        File(dist, "setuptools-80.0.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("stale") }
+        File(dist, "packaging-26.0.dist-info/METADATA").apply { parentFile?.mkdirs(); writeText("base") }
+
+        assertTrue(restoreSystemPythonPipFrom(root))
+
+        assertFalse(File(dist, "wheel-0.46.3.dist-info").exists())
+        assertFalse(File(dist, "setuptools-80.0.dist-info").exists())
+        assertTrue(File(dist, "packaging-26.0.dist-info/METADATA").isFile)
     }
 
     @Test
@@ -96,10 +131,32 @@ class SystemPythonPipRepairTest {
         assertFalse(restoreSystemPythonPipFrom(root))
 
         val rootWithWheelOnly = tempRoot()
-        writeWheel(
+        writePackageWheel(
             File(rootWithWheelOnly, "usr/share/python-wheels/pip-25.1.1-py3-none-any.whl"),
+            "pip",
+            "25.1.1",
             "# base pip\n",
         )
         assertFalse(restoreSystemPythonPipFrom(rootWithWheelOnly))
+    }
+
+    @Test
+    fun `restoreSystemPythonPipFrom rejects path traversal in wheels`() {
+        val root = tempRoot()
+        File(root, "usr/lib/python3/dist-packages").mkdirs()
+        val wheel = File(root, "usr/share/python-wheels/pip-25.1.1-py3-none-any.whl")
+        writeWheel(
+            wheel,
+            mapOf(
+                "pip/__init__.py" to "# base pip\n",
+                "../escape.txt" to "escaped",
+            ),
+        )
+
+        val result = runCatching { restoreSystemPythonPipFrom(root) }
+
+        assertTrue(result.isFailure)
+        assertFalse(File(root, "usr/lib/python3/escape.txt").exists())
+        assertFalse(File(root, "usr/lib/escape.txt").exists())
     }
 }

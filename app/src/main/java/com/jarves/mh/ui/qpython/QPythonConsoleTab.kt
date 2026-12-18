@@ -1,5 +1,6 @@
 package com.jarves.mh.ui.qpython
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import com.jarves.mh.ui.restartActivePtySession
 internal fun QPythonConsoleTab(vm: QPythonViewModel, qstate: QPythonUiState) {
     val context = LocalContext.current
     val installer = remember { RuntimeInstaller(context.applicationContext) }
+    val restartFailed = stringResource(R.string.qpy_console_restart_failed)
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -34,7 +36,9 @@ internal fun QPythonConsoleTab(vm: QPythonViewModel, qstate: QPythonUiState) {
         ) {
             TextButton(
                 onClick = {
-                    restartActivePtySession(installer, context, QPYTHON_PTY_SLUG)
+                    if (!restartActivePtySession(installer, context, QPYTHON_PTY_SLUG)) {
+                        Toast.makeText(context, restartFailed, Toast.LENGTH_LONG).show()
+                    }
                 },
             ) {
                 Text(stringResource(R.string.qpy_console_restart))

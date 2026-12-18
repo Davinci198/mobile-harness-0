@@ -59,7 +59,7 @@ class QPythonPathsTest {
     fun `normalizeScriptName appends py and rejects bad names`() {
         assertEquals("hello.py", QPythonPaths.normalizeScriptName(" hello "))
         assertEquals("a.py", QPythonPaths.normalizeScriptName("a.py"))
-        listOf("", ".", "..", "a/b", "a\\b", "a\u0000b", "x".repeat(256)).forEach {
+        listOf("", ".", "..", ".hidden", "a/b", "a\\b", "a\u0000b", "x".repeat(256)).forEach {
             assertNull("expected null for ${it.take(20)}", QPythonPaths.normalizeScriptName(it))
         }
     }

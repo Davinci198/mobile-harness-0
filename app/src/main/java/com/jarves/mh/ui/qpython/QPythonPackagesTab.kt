@@ -87,6 +87,7 @@ internal fun QPythonPackagesTab(
                         vm.refreshVersions()
                         vm.refreshPackages()
                     },
+                    enabled = !state.pipRunning,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
@@ -232,7 +233,10 @@ internal fun QPythonPackagesTab(
                     )
                 }
                 if (pkg.userInstalled) {
-                    TextButton(onClick = { uninstallTarget = pkg }) {
+                    TextButton(
+                        onClick = { uninstallTarget = pkg },
+                        enabled = !state.pipRunning,
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = null,
@@ -270,6 +274,7 @@ internal fun QPythonPackagesTab(
                         vm.uninstallPackage(pkg.name)
                         uninstallTarget = null
                     },
+                    enabled = !state.pipRunning,
                 ) {
                     Text(
                         text = stringResource(R.string.qpy_pkg_uninstall),
