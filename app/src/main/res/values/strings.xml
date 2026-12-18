@@ -1264,4 +1264,22 @@
     <string name="qpy_storage_desc">Python needs All files access to read and save scripts in /sdcard/qpython/scripts3 and /sdcard/qpython/projects3.</string>
     <string name="qpy_storage_button">Open storage access settings</string>
     <string name="qpy_console_restart">Restart</string>
+    <string name="qpy_scripts_root_scripts">Scripts</string>
+    <string name="qpy_scripts_root_projects">Projects</string>
+    <string name="qpy_scripts_up">Up</string>
+    <string name="qpy_scripts_new">New</string>
+    <string name="qpy_scripts_new_title">New script</string>
+    <string name="qpy_scripts_rename_title">Rename script</string>
+    <string name="qpy_scripts_delete_title">Delete script</string>
+    <string name="qpy_scripts_delete_message">Delete %1$s?</string>
+    <string name="qpy_scripts_delete_confirm">Delete</string>
+    <string name="qpy_scripts_name_label">File name</string>
+    <string name="qpy_scripts_create">Create</string>
+    <string name="qpy_scripts_rename">Rename</string>
+    <string name="qpy_scripts_cancel">Cancel</string>
+    <string name="qpy_scripts_save">Save</string>
+    <string name="qpy_scripts_run">Run</string>
+    <string name="qpy_scripts_close">Close</string>
+    <string name="qpy_scripts_dirty">Unsaved</string>
+    <string name="qpy_scripts_empty">No scripts in this folder.</string>
 </resources>

@@ -1264,4 +1264,22 @@
     <string name="qpy_storage_desc">Python are nevoie de accesul la toate fișierele pentru a citi și salva scripturi în /sdcard/qpython/scripts3 și /sdcard/qpython/projects3.</string>
     <string name="qpy_storage_button">Deschide setările de acces la stocare</string>
     <string name="qpy_console_restart">Repornește</string>
+    <string name="qpy_scripts_root_scripts">Scripturi</string>
+    <string name="qpy_scripts_root_projects">Proiecte</string>
+    <string name="qpy_scripts_up">Sus</string>
+    <string name="qpy_scripts_new">Nou</string>
+    <string name="qpy_scripts_new_title">Script nou</string>
+    <string name="qpy_scripts_rename_title">Redenumește scriptul</string>
+    <string name="qpy_scripts_delete_title">Șterge scriptul</string>
+    <string name="qpy_scripts_delete_message">Ștergi %1$s?</string>
+    <string name="qpy_scripts_delete_confirm">Șterge</string>
+    <string name="qpy_scripts_name_label">Nume fișier</string>
+    <string name="qpy_scripts_create">Creează</string>
+    <string name="qpy_scripts_rename">Redenumește</string>
+    <string name="qpy_scripts_cancel">Anulează</string>
+    <string name="qpy_scripts_save">Salvează</string>
+    <string name="qpy_scripts_run">Rulează</string>
+    <string name="qpy_scripts_close">Închide</string>
+    <string name="qpy_scripts_dirty">Nesalvat</string>
+    <string name="qpy_scripts_empty">Niciun script în acest dosar.</string>
 </resources>
